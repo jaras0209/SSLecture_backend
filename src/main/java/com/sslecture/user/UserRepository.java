@@ -48,4 +48,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
           """)
   org.springframework.data.domain.Page<User> findActive(
       Role role, String church, Pageable pageable);
+
+  /** 啟用中的帳號（可見範圍的候選，見 care.Visibility） */
+  @EntityGraph(attributePaths = "church")
+  @Query("select u from User u where u.active = true order by u.createdAt, u.username")
+  List<User> findAllActive();
+
+  @EntityGraph(attributePaths = "church")
+  @Query(
+      "select u from User u where u.active = true and u.church = :church"
+          + " order by u.createdAt, u.username")
+  List<User> findActiveByChurch(com.sslecture.church.Church church);
 }

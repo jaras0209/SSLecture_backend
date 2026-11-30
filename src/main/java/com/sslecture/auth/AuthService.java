@@ -2,6 +2,7 @@ package com.sslecture.auth;
 
 import com.sslecture.auth.attempt.AttemptLimiter;
 import com.sslecture.auth.attempt.AuthAction;
+import com.sslecture.auth.dto.InvitePreview;
 import com.sslecture.auth.dto.LoginRequest;
 import com.sslecture.auth.dto.LoginUser;
 import com.sslecture.auth.dto.RegisterRequest;
@@ -172,6 +173,32 @@ public class AuthService {
     return new RegisterResponse(
         new RegisterResponse.RegisteredUser(
             user.getId(), user.getUsername(), user.getRole(), churchName(user)));
+  }
+
+  /** 註冊前確認邀請碼：角色、教會、到期日；家長的邀請碼附上該教會的學員（註冊時選擇綁定的孩子）。錯誤的邀請碼與註冊共用 嘗試次數限制，避免被用來猜邀請碼。 */
+  @Transactional(readOnly = true)
+  public InvitePreview previewInvite(String rawCode, String ip) {
+    String code = rawCode == null ? "" : rawCode.strip().toUpperCase(Locale.ROOT);
+    AccountRules.checkLength("code", code, AccountRules.INVITE_CODE_MAX);
+    limiter.check(AuthAction.INVITE_CODE, null, ip);
+    InviteCode invite = inviteCodes.findById(code).filter(c -> c.isValid(now())).orElse(null);
+    if (invite == null) {
+      limiter.recordFailure(AuthAction.INVITE_CODE, null, ip);
+      throw new BusinessException(ErrorCode.INVALID_INVITE_CODE);
+    }
+    Church church = invite.getChurch();
+    List<InvitePreview.Child> students =
+        invite.getRole() == Role.PARENT && church != null
+            ? users.findActiveByChurch(church).stream()
+                .filter(u -> u.getRole() == Role.STUDENT)
+                .map(u -> new InvitePreview.Child(u.getUsername(), u.getDisplayName()))
+                .toList()
+            : List.of();
+    return new InvitePreview(
+        invite.getRole(),
+        church == null ? null : church.getName(),
+        invite.getExpiresAt().toInstant(),
+        students);
   }
 
   /** 換發 Access Token，並順延閒置期限。帳號狀態與角色重新從資料庫讀取。 */

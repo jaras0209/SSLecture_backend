@@ -7,6 +7,7 @@ import com.sslecture.common.api.ErrorCode;
 import com.sslecture.common.api.JsonErrorWriter;
 import java.util.Arrays;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -39,6 +40,7 @@ public class SecurityConfig {
   private static final String[] PUBLIC_ENDPOINTS = {
     "/auth/login",
     "/auth/register",
+    "/auth/invite-codes/preview",
     "/auth/refresh",
     "/auth/exchange",
     "/auth/password/forgot",
@@ -114,7 +116,8 @@ public class SecurityConfig {
   }
 
   @Bean
-  PasswordEncoder passwordEncoder() {
-    return new BCryptPasswordEncoder(12);
+  PasswordEncoder passwordEncoder(@Value("${app.security.bcrypt-strength:12}") int strength) {
+    // 正式與開發為 12；測試設為 4（application-test.yml），否則每建一個帳號就要約 0.25 秒
+    return new BCryptPasswordEncoder(strength);
   }
 }

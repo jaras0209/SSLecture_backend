@@ -1,5 +1,7 @@
 package com.sslecture.auth;
 
+import com.sslecture.auth.dto.InvitePreview;
+import com.sslecture.auth.dto.InvitePreviewRequest;
 import com.sslecture.auth.dto.LoginRequest;
 import com.sslecture.auth.dto.MeResponse;
 import com.sslecture.auth.dto.RefreshRequest;
@@ -43,6 +45,12 @@ class AuthController {
   ApiResponse<RegisterResponse> register(
       @Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
     return ApiResponse.ok(authService.register(request, http.getRemoteAddr()));
+  }
+
+  @PostMapping("/invite-codes/preview")
+  ApiResponse<InvitePreview> previewInvite(
+      @Valid @RequestBody InvitePreviewRequest request, HttpServletRequest http) {
+    return ApiResponse.ok(authService.previewInvite(request.code(), http.getRemoteAddr()));
   }
 
   @PostMapping("/refresh")

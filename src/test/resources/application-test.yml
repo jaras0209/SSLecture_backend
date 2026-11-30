@@ -21,5 +21,8 @@ management:
       enabled: false
 
 app:
+  security:
+    # 測試用較低的 bcrypt 成本（正式為 12）：示範帳號的雜湊仍是 12，驗證照常
+    bcrypt-strength: 4
   jwt:
     secret: dGVzdC1vbmx5LXNlY3JldC1kby1ub3QtdXNlLWluLXByb2R1Y3Rpb24tMTIzNDU2Nzg=
