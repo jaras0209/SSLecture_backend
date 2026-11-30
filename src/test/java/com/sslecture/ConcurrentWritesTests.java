@@ -42,17 +42,25 @@ class ConcurrentWritesTests {
     adminId = users.findByUsername("admin").orElseThrow().getId();
   }
 
-  /** A student of 愛與話語 with a gender, made directly in the database */
-  private String student(String gender) {
+  /**
+   * An account of 愛與話語, made directly in the database. The tests share the database, so they use
+   * their own accounts and leave the demo ones (student, teacher, parent…) as they are.
+   */
+  private String account(String role, String gender) {
     String username = "cw." + System.currentTimeMillis() % 100000 + "." + SEQ.incrementAndGet();
     jdbc.update(
         """
         INSERT INTO users (username, password_hash, role, church_id, gender)
-        VALUES (?, 'x', 'student', (SELECT id FROM churches WHERE name = '愛與話語'), ?)
+        VALUES (?, 'x', ?, (SELECT id FROM churches WHERE name = '愛與話語'), ?)
         """,
         username,
+        role,
         gender);
     return username;
+  }
+
+  private String student(String gender) {
+    return account("student", gender);
   }
 
   @Test
@@ -110,24 +118,27 @@ class ConcurrentWritesTests {
 
   @Test
   void aMentorAndAPastorAssignedAtTheSameMomentAreBothKept() {
+    String teacher = account("teacher", "male");
+    String pastor = account("pastor", null);
     for (int round = 0; round < 8; round++) {
       String student = student("male");
       together(
-          () -> care.assign(adminId, student, new AssignmentRequest("teacher", null)),
-          () -> care.assign(adminId, student, new AssignmentRequest(null, "pastor")));
+          () -> care.assign(adminId, student, new AssignmentRequest(teacher, null)),
+          () -> care.assign(adminId, student, new AssignmentRequest(null, pastor)));
       var view = care.assignment(adminId, student);
       assertThat(List.of(String.valueOf(view.teacher()), String.valueOf(view.pastor())))
           .as("round %d", round)
-          .containsExactly("teacher", "pastor");
+          .containsExactly(teacher, pastor);
     }
   }
 
   @Test
   void bindingTheSameChildTwiceAtOnceBindsItOnce() {
+    String parent = account("parent", null);
     for (int round = 0; round < 8; round++) {
       String student = student("female");
       together(
-          () -> care.bind(adminId, "parent", student), () -> care.bind(adminId, "parent", student));
+          () -> care.bind(adminId, parent, student), () -> care.bind(adminId, parent, student));
       Integer rows =
           jdbc.queryForObject(
               """
