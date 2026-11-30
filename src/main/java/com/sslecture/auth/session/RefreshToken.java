@@ -68,14 +68,10 @@ public class RefreshToken {
     touch(now, idleTimeout);
   }
 
-  /** 使用一次：閒置期限從現在重新計算。 */
-  void touch(OffsetDateTime now, Duration idleTimeout) {
+  /** 建立時的閒置期限；之後的順延由 {@link RefreshTokenRepository#touch} 以條件式更新完成。 */
+  private void touch(OffsetDateTime now, Duration idleTimeout) {
     this.lastUsedAt = now;
     this.expiresAt = now.plus(idleTimeout);
-  }
-
-  void revoke() {
-    this.revoked = true;
   }
 
   /** 仍可使用：未撤銷、未過期，且帳號在簽發後沒有被要求重新登入。 */

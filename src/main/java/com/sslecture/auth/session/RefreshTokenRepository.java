@@ -17,6 +17,20 @@ interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
   @EntityGraph(attributePaths = "user")
   Optional<RefreshToken> findWithUserById(UUID id);
 
+  /** 換發時順延閒置期限；只更新這兩欄，且只在尚未撤銷時（回傳 0 表示已撤銷） */
+  @Modifying
+  @Query(
+      """
+      update RefreshToken t set t.lastUsedAt = :now, t.expiresAt = :expiresAt
+      where t.id = :id and t.revoked = false
+      """)
+  int touch(UUID id, OffsetDateTime now, OffsetDateTime expiresAt);
+
+  /** 登出：撤銷一個工作階段 */
+  @Modifying
+  @Query("update RefreshToken t set t.revoked = true where t.id = :id")
+  int revoke(UUID id);
+
   @Modifying
   @Query(
       """

@@ -64,7 +64,12 @@ public class SessionService {
             .findByTokenHash(hash(refreshToken))
             .filter(s -> s.isUsable(now))
             .orElseThrow(() -> new BusinessException(ErrorCode.REFRESH_TOKEN_EXPIRED));
-    session.touch(now, idleTimeout(session.isRememberMe()));
+    // 以條件式更新順延期限，不經由實體：實體的 UPDATE 會寫回所有欄位，讀取後才完成的登出或撤銷
+    // （is_revoked）會被蓋回去。讀取後才被撤銷時更新不到任何一列，視同已撤銷。
+    if (repository.touch(session.getId(), now, now.plus(idleTimeout(session.isRememberMe())))
+        == 0) {
+      throw new BusinessException(ErrorCode.REFRESH_TOKEN_EXPIRED);
+    }
     return session;
   }
 
@@ -77,7 +82,7 @@ public class SessionService {
   /** 登出：只撤銷這一個工作階段。 */
   @Transactional
   public void revoke(UUID sessionId) {
-    repository.findById(sessionId).ifPresent(RefreshToken::revoke);
+    repository.revoke(sessionId);
   }
 
   /** 使用者自己改密碼：撤銷其他裝置的登入，保留目前這個。 */
