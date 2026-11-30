@@ -54,6 +54,13 @@ public interface UserRepository extends JpaRepository<User, UUID> {
   @Query("select u from User u where u.active = true order by u.createdAt, u.username")
   List<User> findAllActive();
 
+  /** 啟用中的這些帳號（含教會，一次讀出） */
+  @EntityGraph(attributePaths = "church")
+  @Query(
+      "select u from User u where u.active = true and u.id in :ids order by u.createdAt,"
+          + " u.username")
+  List<User> findActiveByIds(java.util.Collection<UUID> ids);
+
   @EntityGraph(attributePaths = "church")
   @Query(
       "select u from User u where u.active = true and u.church = :church"

@@ -30,6 +30,11 @@ public interface StudentAssignmentRepository extends JpaRepository<StudentAssign
       nativeQuery = true)
   void createIfMissing(UUID studentId);
 
+  /** 這位教師輔導的學員的配對（含學員與學員的教會） */
+  @EntityGraph(attributePaths = {"student", "student.church"})
+  @Query("select a from StudentAssignment a where a.teacher.id = :teacherId")
+  List<StudentAssignment> findByTeacherId(UUID teacherId);
+
   @EntityGraph(attributePaths = {"student", "teacher", "pastor"})
   @Query("select a from StudentAssignment a where a.student.id in :studentIds")
   List<StudentAssignment> findByStudentIds(Collection<UUID> studentIds);

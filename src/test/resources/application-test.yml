@@ -5,6 +5,10 @@
 #     測試開始時會清空整個資料庫（drop-first），只能指向專門給測試的資料庫
 # ─────────────────────────────────────────────────────────────────────────────
 spring:
+  jpa:
+    properties:
+      # 測試以查詢次數檢查沒有 N+1（CareApiTests）
+      hibernate.generate_statistics: true
   datasource:
     url: ${TEST_DB_URL:jdbc:tc:mysql:8.4:///sslecture_test}
     username: ${TEST_DB_USERNAME:test}

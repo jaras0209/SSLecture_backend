@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 關懷配對、家長綁定、性別，以及依可見範圍的帳號（backend_api_spec.md 第 6 節）。 */
@@ -29,8 +30,10 @@ class CareController {
   }
 
   @GetMapping("/users")
-  ApiResponse<List<Member>> members(@AuthenticationPrincipal AuthenticatedUser current) {
-    return ApiResponse.ok(care.members(current.userId()));
+  ApiResponse<List<Member>> members(
+      @AuthenticationPrincipal AuthenticatedUser current,
+      @RequestParam(required = false) String church) {
+    return ApiResponse.ok(care.members(current.userId(), church));
   }
 
   @PutMapping("/users/{username}/gender")
@@ -43,8 +46,9 @@ class CareController {
 
   @GetMapping("/assignments")
   ApiResponse<List<AssignmentView>> assignments(
-      @AuthenticationPrincipal AuthenticatedUser current) {
-    return ApiResponse.ok(care.assignments(current.userId()));
+      @AuthenticationPrincipal AuthenticatedUser current,
+      @RequestParam(required = false) String church) {
+    return ApiResponse.ok(care.assignments(current.userId(), church));
   }
 
   @GetMapping("/assignments/{studentUsername}")

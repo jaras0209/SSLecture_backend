@@ -1,5 +1,6 @@
 package com.sslecture.care;
 
+import com.sslecture.church.Church;
 import com.sslecture.user.ParentChildRepository;
 import com.sslecture.user.Role;
 import com.sslecture.user.User;
@@ -73,16 +74,25 @@ public class Visibility {
 
   /** {@code viewer} 的頁面需要的帳號：自己，加上依上面的規則看得到的人。 */
   public List<User> visibleAccounts(User viewer) {
+    return visibleAccounts(viewer, null);
+  }
+
+  /** 同上，只留 {@code church} 的帳號（{@code null} 表示不篩選；自己一定在內）。看得到所有教會的 管理員與 SS 中央牧者只讀出這間教會，不讀全部。 */
+  public List<User> visibleAccounts(User viewer, Church church) {
     Map<UUID, User> result = new LinkedHashMap<>();
     result.put(viewer.getId(), viewer);
+    List<User> all = church == null ? null : users.findActiveByChurch(church);
     List<User> candidates =
         switch (viewer.getRole()) {
           case STUDENT -> List.of();
-          case PARENT -> users.findAllById(childIds(viewer));
+          case PARENT -> {
+            Set<UUID> children = childIds(viewer);
+            yield children.isEmpty() ? List.of() : users.findActiveByIds(children);
+          }
           // 牧者管理教會的配對、性別與家長綁定，所以看得到教會裡的教師、家長、牧者，不只學員
           case PASTOR ->
               viewer.getChurch() == null
-                  ? users.findAllActive()
+                  ? (all != null ? all : users.findAllActive())
                   : users.findActiveByChurch(viewer.getChurch());
           case TEACHER ->
               viewer.getChurch() == null
@@ -90,10 +100,10 @@ public class Visibility {
                   : users.findActiveByChurch(viewer.getChurch()).stream()
                       .filter(u -> canView(viewer, u))
                       .toList();
-          case ADMIN -> users.findAllActive();
+          case ADMIN -> all != null ? all : users.findAllActive();
         };
     for (User user : candidates) {
-      if (user.isActive()) {
+      if (user.isActive() && (church == null || sameChurch(user, church))) {
         result.putIfAbsent(user.getId(), user);
       }
     }
@@ -103,6 +113,10 @@ public class Visibility {
   /** 家長綁定的孩子的 id */
   Set<UUID> childIds(User parent) {
     return new HashSet<>(parentChildren.findChildIds(parent.getId()));
+  }
+
+  private static boolean sameChurch(User user, Church church) {
+    return user.getChurch() != null && Objects.equals(user.getChurch().getId(), church.getId());
   }
 
   private static boolean sameChurch(User a, User b) {

@@ -6,6 +6,8 @@ import com.sslecture.care.dto.ChildrenView;
 import com.sslecture.care.dto.GenderResult;
 import com.sslecture.care.dto.Member;
 import com.sslecture.care.dto.ParentsView;
+import com.sslecture.church.Church;
+import com.sslecture.church.ChurchRepository;
 import com.sslecture.common.api.BusinessException;
 import com.sslecture.common.api.ErrorCode;
 import com.sslecture.common.jpa.CodedEnum;
@@ -17,7 +19,9 @@ import com.sslecture.user.Role;
 import com.sslecture.user.User;
 import com.sslecture.user.UserRepository;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -31,16 +35,19 @@ public class CareService {
   private final StudentAssignmentRepository assignments;
   private final ParentChildRepository parentChildren;
   private final Visibility visibility;
+  private final ChurchRepository churches;
 
   CareService(
       UserRepository users,
       StudentAssignmentRepository assignments,
       ParentChildRepository parentChildren,
-      Visibility visibility) {
+      Visibility visibility,
+      ChurchRepository churches) {
     this.users = users;
     this.assignments = assignments;
     this.parentChildren = parentChildren;
     this.visibility = visibility;
+    this.churches = churches;
   }
 
   // ── 列表 ──────────────────────────────────────────────────────────────────
@@ -48,16 +55,53 @@ public class CareService {
   /** 檢視者的頁面需要的帳號（自己，加上看得到的人） */
   @Transactional(readOnly = true)
   public List<Member> members(UUID viewerId) {
+    return members(viewerId, null);
+  }
+
+  /** 同上，只列 {@code church} 的帳號（{@code null} 或空白表示不篩選） */
+  @Transactional(readOnly = true)
+  public List<Member> members(UUID viewerId, String church) {
     User viewer = viewer(viewerId);
-    return visibility.visibleAccounts(viewer).stream().map(this::member).toList();
+    List<User> accounts = visibility.visibleAccounts(viewer, churchFilter(church));
+    // 家長的孩子一次查出，不是每位家長查一次
+    List<UUID> parents =
+        accounts.stream().filter(u -> u.getRole() == Role.PARENT).map(User::getId).toList();
+    Map<UUID, List<String>> children = new HashMap<>();
+    if (!parents.isEmpty()) {
+      for (Object[] row : parentChildren.findChildUsernamesOf(parents)) {
+        children
+            .computeIfAbsent((UUID) row[0], k -> new java.util.ArrayList<>())
+            .add((String) row[1]);
+      }
+    }
+    return accounts.stream()
+        .map(u ->
+            toMember(
+                u, u.getRole() == Role.PARENT ? children.getOrDefault(u.getId(), List.of()) : null))
+        .toList();
+  }
+
+  private Church churchFilter(String name) {
+    if (name == null || name.isBlank()) {
+      return null;
+    }
+    return churches
+        .findByName(name.strip())
+        .orElseThrow(() -> AccountRules.invalid("church", "找不到此教會"));
   }
 
   /** 檢視者看得到的學員的關懷配對 */
   @Transactional(readOnly = true)
   public List<AssignmentView> assignments(UUID viewerId) {
+    return assignments(viewerId, null);
+  }
+
+  /** 同上，只列 {@code church} 的學員（{@code null} 或空白表示不篩選） */
+  @Transactional(readOnly = true)
+  public List<AssignmentView> assignments(UUID viewerId, String church) {
     User viewer = viewer(viewerId);
     List<UUID> students =
-        visibility.visibleAccounts(viewer).stream()
+        visibility.visibleAccounts(viewer, churchFilter(church)).stream()
             .filter(u -> u.getRole() == Role.STUDENT)
             .map(User::getId)
             .toList();
@@ -263,11 +307,8 @@ public class CareService {
           .filter(t -> !visibility.canMentor(t, changed))
           .isPresent();
     }
-    return users.findActiveByChurch(changed.getChurch()).stream()
-        .filter(u -> u.getRole() == Role.STUDENT)
-        .map(u -> assignments.findByStudentId(u.getId()))
-        .flatMap(java.util.Optional::stream)
-        .filter(a -> a.getTeacher() != null && a.getTeacher().getId().equals(changed.getId()))
+    // 這位教師輔導的學員，一次查出
+    return assignments.findByTeacherId(changed.getId()).stream()
         .anyMatch(a -> !visibility.canMentor(changed, a.getStudent()));
   }
 
@@ -321,7 +362,7 @@ public class CareService {
     return user;
   }
 
-  private Member member(User u) {
+  private Member toMember(User u, List<String> childUsernames) {
     return new Member(
         u.getUsername(),
         u.getRole(),
@@ -331,7 +372,7 @@ public class CareService {
         u.getGender(),
         u.getAvatarUrl(),
         u.getLoginMethod(),
-        u.getRole() == Role.PARENT ? parentChildren.findChildUsernames(u.getId()) : null,
+        childUsernames,
         instant(u.getLastLoginAt()));
   }
 

@@ -1,5 +1,6 @@
 package com.sslecture.care;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItem;
@@ -121,6 +122,20 @@ class CareApiTests {
     return out;
   }
 
+  @Autowired jakarta.persistence.EntityManagerFactory entityManagerFactory;
+
+  interface Request {
+    void run() throws Exception;
+  }
+
+  /** 執行一次請求用了幾個 SQL 查詢 */
+  private long queriesFor(Request request) throws Exception {
+    var stats = entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+    stats.clear();
+    request.run();
+    return stats.getPrepareStatementCount();
+  }
+
   /** {@code GET /users} 中這個測試的帳號 */
   private ResultActions usersOf(String token) throws Exception {
     return call(get("/users"), token, null);
@@ -177,6 +192,35 @@ class CareApiTests {
     @Test
     void anAdminSeesEveryone() throws Exception {
       usersOf(admin).andExpect(jsonPath("$.data[*].username", hasItem(p + "sb.m")));
+    }
+
+    @Test
+    void theListsCanBeNarrowedToOneChurch() throws Exception {
+      call(get("/users").param("church", B), admin, null)
+          .andExpect(status().isOk())
+          .andExpect(jsonPath(mine(p)).value(containsInAnyOrder(names("sb.m", "pb"))))
+          .andExpect(jsonPath("$.data[*].username", hasItem("admin"))) // themselves
+          .andExpect(jsonPath("$.data[?(@.church == '" + A + "')]").isEmpty());
+      // A pastor of A asking for B gets only themselves
+      call(get("/users").param("church", B), as("pa"), null)
+          .andExpect(jsonPath("$.data[*].username").value(contains(p + "pa")));
+      call(get("/assignments").param("church", B), admin, null).andExpect(status().isOk());
+      call(get("/users").param("church", "沒有這間"), admin, null)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void readingTheListTakesTheSameQueriesHoweverManyParents() throws Exception {
+      String pastor = as("pa");
+      long before = queriesFor(() -> usersOf(pastor).andExpect(status().isOk()));
+      for (int i = 0; i < 4; i++) {
+        create("more.par" + i, "parent", A, null);
+        call(put("/parents/" + p + "more.par" + i + "/children/" + p + "s.m"), admin, null)
+            .andExpect(status().isOk());
+      }
+      long after = queriesFor(() -> usersOf(pastor).andExpect(status().isOk()));
+      org.assertj.core.api.Assertions.assertThat(after).isEqualTo(before);
     }
   }
 
@@ -311,6 +355,11 @@ class CareApiTests {
       usersOf(as("t.m")).andExpect(jsonPath(mine(p)).value(not(hasItem(p + "s.m"))));
       call(put("/users/" + p + "s.none/gender"), pastor, "{\"gender\": \"male\"}")
           .andExpect(jsonPath("$.data.mentorMismatch").value(false));
+      // A teacher whose gender changes no longer fits the students they mentor
+      call(put("/assignments/" + p + "s.none"), pastor, "{\"teacher\": \"" + p + "t.m\"}")
+          .andExpect(status().isOk());
+      call(put("/users/" + p + "t.m/gender"), pastor, "{\"gender\": \"female\"}")
+          .andExpect(jsonPath("$.data.mentorMismatch").value(true));
       call(put("/users/" + p + "s.none/gender"), pastor, "{\"gender\": null}")
           .andExpect(jsonPath("$.data.gender").doesNotExist());
     }

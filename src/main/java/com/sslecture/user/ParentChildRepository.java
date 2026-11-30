@@ -24,6 +24,14 @@ public interface ParentChildRepository extends JpaRepository<ParentChild, Parent
       nativeQuery = true)
   void bind(UUID parentId, UUID studentId);
 
+  /** 這些家長綁定的孩子，一次查出：每列為 {家長 id, 孩子的帳號}，依孩子的帳號排序 */
+  @Query(
+      """
+      select pc.id.parentId, u.username from ParentChild pc join User u on u.id = pc.id.studentId
+      where pc.id.parentId in :parentIds order by u.username
+      """)
+  List<Object[]> findChildUsernamesOf(java.util.Collection<UUID> parentIds);
+
   @Query("select pc.id.studentId from ParentChild pc where pc.id.parentId = :parentId")
   List<UUID> findChildIds(UUID parentId);
 
