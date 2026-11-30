@@ -3,6 +3,7 @@ package com.sslecture.user;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ParentChildRepository extends JpaRepository<ParentChild, ParentChild.Key> {
@@ -13,6 +14,15 @@ public interface ParentChildRepository extends JpaRepository<ParentChild, Parent
       where pc.id.parentId = :parentId order by u.username
       """)
   List<String> findChildUsernames(UUID parentId);
+
+  /** 綁定；已綁定（包括同時綁定的）則不變 */
+  @Modifying
+  @Query(
+      value =
+          "INSERT IGNORE INTO parent_children (parent_id, student_id)"
+              + " VALUES (:#{#parentId.toString()}, :#{#studentId.toString()})",
+      nativeQuery = true)
+  void bind(UUID parentId, UUID studentId);
 
   @Query("select pc.id.studentId from ParentChild pc where pc.id.parentId = :parentId")
   List<UUID> findChildIds(UUID parentId);

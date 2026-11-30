@@ -100,10 +100,7 @@ public class CareService {
   public AssignmentView assign(UUID viewerId, String studentUsername, AssignmentRequest request) {
     User viewer = viewer(viewerId);
     User student = student(studentUsername);
-    StudentAssignment assignment =
-        assignments
-            .findByStudentId(student.getId())
-            .orElseGet(() -> new StudentAssignment(student));
+    StudentAssignment assignment = lockAssignment(student);
 
     if (request.teacher() != null) {
       User teacher = member(request.teacher(), "teacher");
@@ -136,7 +133,10 @@ public class CareService {
       }
       assignment.setPastor(pastor);
     }
-    return view(assignments.save(assignment));
+    if (assignment.isEmpty()) {
+      assignments.delete(assignment); // nothing was set: don't keep the empty row
+    }
+    return view(assignment);
   }
 
   /** 移除一種關懷角色：管理員、負責這間教會的牧者，或教師移除自己的輔導 */
@@ -150,7 +150,7 @@ public class CareService {
           case "pastor" -> false;
           default -> throw AccountRules.invalid("role", "只能是 teacher 或 pastor");
         };
-    StudentAssignment assignment = assignments.findByStudentId(student.getId()).orElse(null);
+    StudentAssignment assignment = assignments.findForUpdate(student.getId()).orElse(null);
     User current =
         assignment == null ? null : teacherRole ? assignment.getTeacher() : assignment.getPastor();
     boolean allowed =
@@ -204,10 +204,7 @@ public class CareService {
   public ChildrenView bind(UUID viewerId, String parentUsername, String studentUsername) {
     User viewer = viewer(viewerId);
     User[] pair = bindingPair(viewer, parentUsername, studentUsername);
-    var key = new ParentChild.Key(pair[0].getId(), pair[1].getId());
-    if (!parentChildren.existsById(key)) {
-      parentChildren.save(new ParentChild(pair[0].getId(), pair[1].getId()));
-    }
+    parentChildren.bind(pair[0].getId(), pair[1].getId());
     return new ChildrenView(
         pair[0].getUsername(), parentChildren.findChildUsernames(pair[0].getId()));
   }
@@ -308,6 +305,12 @@ public class CareService {
         .findByUsername(name)
         .filter(User::isActive)
         .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+  }
+
+  /** 這位學員的配對，鎖住直到交易結束（還沒有就先建立空的一列） */
+  private StudentAssignment lockAssignment(User student) {
+    assignments.createIfMissing(student.getId());
+    return assignments.findForUpdate(student.getId()).orElseThrow();
   }
 
   private User student(String username) {
