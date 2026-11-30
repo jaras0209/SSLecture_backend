@@ -119,4 +119,9 @@ git config core.hooksPath .githooks
 - 測試在 MySQL 8.4 上執行：有 Docker 時 Testcontainers 自動啟動 `mysql:8.4`；
   沒有 Docker 時以 `TEST_DB_URL`（及 `TEST_DB_USERNAME`、`TEST_DB_PASSWORD`）指定一個**專門給測試**的資料庫，
   測試開始時會清空它（`spring.liquibase.drop-first`）
-- CI（`.github/workflows/ci.yml`）：每次推送與 PR 都以 GitHub Actions 的 MySQL 8.4 服務執行 `./mvnw verify`
+- CI（`.github/workflows/ci.yml`）：每次推送與 PR 都以 GitHub Actions 的 MySQL 8.4 服務執行 `./mvnw verify`，
+  測試類別以隨機順序執行（`-Dsurefire.runOrder=random`）；失敗時以紀錄中的 `-Dsurefire.runOrder.random.seed=…`
+  在本機重現同一個順序
+- 測試共用同一個資料庫，**不可改動示範帳號**（`student`、`teacher`、`pastor`、`parent`、`admin`）或它們的綁定、配對：
+  其他測試依賴它們的初始狀態。需要改帳號的測試請建立自己的帳號。`SeedDataGuard` 在每個測試類別結束時檢查，
+  有改動就讓那個類別失敗

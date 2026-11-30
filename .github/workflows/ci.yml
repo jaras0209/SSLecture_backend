@@ -41,7 +41,10 @@ jobs:
           TEST_DB_URL: jdbc:mysql://127.0.0.1:3306/sslecture_test
           TEST_DB_USERNAME: root
           TEST_DB_PASSWORD: root
-        run: ./mvnw -B verify
+        # 測試類別以隨機順序執行，讓依賴執行順序的測試盡早失敗（例如改動了共用的示範帳號，見
+        # src/test/java/com/sslecture/SeedDataGuard.java）。紀錄中的「-Dsurefire.runOrder.random.seed=…」
+        # 可在本機重現同一個順序
+        run: ./mvnw -B verify -Dsurefire.runOrder=random
 
       - name: Upload test reports
         if: failure()

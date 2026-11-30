@@ -378,7 +378,9 @@ class AuthApiTests {
           .andExpect(status().isConflict())
           .andExpect(jsonPath("$.error.code").value("USERNAME_TAKEN"));
 
-      jdbc.update("UPDATE users SET email = 'taken@example.com' WHERE username = 'pastor'");
+      // A registered account of this test with that email (the demo accounts stay as they are)
+      String owner = registerStudent();
+      jdbc.update("UPDATE users SET email = 'taken@example.com' WHERE username = ?", owner);
       postJson(
               "/auth/register",
               """
@@ -451,6 +453,8 @@ class AuthApiTests {
 
     @Test
     void parentMustBindAStudentOfTheSameChurch() throws Exception {
+      // A student of this test (the demo student keeps their one parent)
+      String child = registerStudent();
       jdbc.update(
           "INSERT INTO invite_codes (code, role, church_id, expires_at) VALUES ('SS-PAR-TEST0001',"
               + " 'parent', (SELECT id FROM churches WHERE name = '愛與話語'), CURRENT_TIMESTAMP +"
@@ -469,16 +473,16 @@ class AuthApiTests {
               "/auth/register",
               """
               {"username": "new.parent", "password": "%s", "inviteCode": "SS-PAR-TEST0001",
-               "childUsernames": ["Student", "teacher"]}\
+               "childUsernames": ["%s", "teacher"]}\
               """
-                  .formatted(STRONG_PASSWORD))
+                  .formatted(STRONG_PASSWORD, child.toUpperCase(java.util.Locale.ROOT)))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.data.user.role").value("parent"));
 
       String[] t = tokens("new.parent", STRONG_PASSWORD);
       mvc.perform(bearer(get("/auth/me"), t[0]))
           .andExpect(jsonPath("$.data.childUsernames.length()").value(1))
-          .andExpect(jsonPath("$.data.childUsernames[0]").value("student"));
+          .andExpect(jsonPath("$.data.childUsernames[0]").value(child));
     }
   }
 
@@ -637,13 +641,14 @@ class AuthApiTests {
 
     @Test
     void rejectsEmailOfAnotherAccount() throws Exception {
-      jdbc.update("UPDATE users SET email = 'teacher@example.com' WHERE username = 'teacher'");
+      String other = registerStudent();
+      jdbc.update("UPDATE users SET email = 'other@example.com' WHERE username = ?", other);
       String username = registerStudent();
       String[] t = tokens(username, STRONG_PASSWORD);
       mvc.perform(
               bearer(patch("/auth/me"), t[0])
                   .contentType(MediaType.APPLICATION_JSON)
-                  .content("{\"email\": \"TEACHER@example.com\"}"))
+                  .content("{\"email\": \"OTHER@example.com\"}"))
           .andExpect(status().isConflict())
           .andExpect(jsonPath("$.error.code").value("EMAIL_TAKEN"));
     }
