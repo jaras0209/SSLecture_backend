@@ -361,6 +361,9 @@ public class ProgressService {
   }
 
   private OffsetDateTime now() {
-    return OffsetDateTime.now(clock).withOffsetSameInstant(ZoneOffset.UTC);
+    // 到毫秒為止：資料庫存 DATETIME(3)，回應的時間要與存下的相同
+    return OffsetDateTime.now(clock)
+        .withOffsetSameInstant(ZoneOffset.UTC)
+        .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
   }
 }
