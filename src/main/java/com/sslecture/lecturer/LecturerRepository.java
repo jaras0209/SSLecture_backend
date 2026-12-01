@@ -26,6 +26,10 @@ public interface LecturerRepository extends JpaRepository<Lecturer, UUID> {
       """)
   boolean existsInChurch(String name, String title, UUID churchId, UUID except);
 
+  /** 連結到這個帳號的講師的 id（停用的也算：預約記的是當時的講師） */
+  @Query("select l.id from Lecturer l where l.linkedUser.id = :userId")
+  List<UUID> findIdsLinkedTo(UUID userId);
+
   /** 已連結這個帳號的另一筆啟用中講師 */
   @EntityGraph(attributePaths = "linkedUser")
   @Query(
