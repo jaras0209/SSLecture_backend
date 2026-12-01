@@ -220,6 +220,26 @@ class BookingApiTests {
   }
 
   @Test
+  void aBookingWithoutALecturerIsListedForEveryoneWhoSeesIt() throws Exception {
+    String json =
+        bookingJson(taipeiInDays(3), "sm").replace("\"lecturerId\": \"" + lecturerId + "\",", "");
+    String body =
+        call(post("/bookings/sessions"), as("t"), json)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.lecturerId").doesNotExist())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String id = JsonPath.read(body, "$.data.id");
+    String all = "$.data[*].id";
+    // a student, a parent and a teacher with no lecturer record of their own
+    call(get("/bookings/sessions"), as("sm"), null).andExpect(jsonPath(all, hasItem(id)));
+    call(get("/bookings/sessions"), as("par"), null).andExpect(jsonPath(all, hasItem(id)));
+    call(get("/bookings/sessions").param("includeAttendees", "true"), as("t"), null)
+        .andExpect(jsonPath(all, hasItem(id)));
+  }
+
+  @Test
   void aTeacherSeesOnlyTheirStudentsAndHowManyAreHidden() throws Exception {
     String id = book("sm");
     // an admin adds a student this teacher can't see

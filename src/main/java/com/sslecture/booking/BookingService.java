@@ -368,7 +368,7 @@ public class BookingService {
     BookingSession s = session(sessionId);
     BookingAttendee a = attendeeIn(attendees.findBySessions(List.of(s.getId())), username);
     boolean owner = isOwner(v, s);
-    boolean lecturer = v.lecturerIds.contains(s.getLecturerId());
+    boolean lecturer = lectures(v, s);
     boolean self = a.getStudent().getId().equals(v.user.getId());
     boolean teacherFields = u.teacherFeedback() != null || u.linkedListenSessionId() != null;
     if (owner) {
@@ -412,6 +412,11 @@ public class BookingService {
     return new Viewer(user, lecturerIds, childIds);
   }
 
+  /** 檢視者是不是這場預約的講師；沒有指定講師的預約沒有講師（不可對不可變的 Set 查 null） */
+  private static boolean lectures(Viewer v, BookingSession s) {
+    return s.getLecturerId() != null && v.lecturerIds.contains(s.getLecturerId());
+  }
+
   private static boolean isOwner(Viewer v, BookingSession s) {
     return v.user.getRole() == Role.ADMIN || s.getTeacher().getId().equals(v.user.getId());
   }
@@ -431,7 +436,7 @@ public class BookingService {
 
   /** 檢視者看不看得到這場預約 */
   private boolean canSee(Viewer v, BookingSession s, List<BookingAttendee> list) {
-    if (isOwner(v, s) || v.lecturerIds.contains(s.getLecturerId()) || pastorOf(v, s)) {
+    if (isOwner(v, s) || lectures(v, s) || pastorOf(v, s)) {
       return true;
     }
     return list.stream().anyMatch(a -> sees(v, a.getStudent()));
@@ -439,9 +444,7 @@ public class BookingService {
 
   /** 預約中的這位學員：講師、牧者、管理員看得到全部；安排的教師依可見範圍；學員看自己、家長看孩子 */
   private boolean canSeeAttendee(Viewer v, BookingSession s, User student) {
-    if (v.user.getRole() == Role.ADMIN
-        || v.lecturerIds.contains(s.getLecturerId())
-        || pastorOf(v, s)) {
+    if (v.user.getRole() == Role.ADMIN || lectures(v, s) || pastorOf(v, s)) {
       return true;
     }
     if (s.getTeacher().getId().equals(v.user.getId())) {
