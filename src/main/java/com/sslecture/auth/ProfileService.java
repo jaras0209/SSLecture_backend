@@ -4,6 +4,7 @@ import com.sslecture.auth.dto.MeResponse;
 import com.sslecture.auth.dto.UpdateProfileRequest;
 import com.sslecture.common.api.BusinessException;
 import com.sslecture.common.api.ErrorCode;
+import com.sslecture.restriction.PageRestrictionService;
 import com.sslecture.user.AccountRules;
 import com.sslecture.user.ParentChildRepository;
 import com.sslecture.user.Role;
@@ -21,10 +22,15 @@ public class ProfileService {
 
   private final UserRepository users;
   private final ParentChildRepository parentChildren;
+  private final PageRestrictionService restrictions;
 
-  ProfileService(UserRepository users, ParentChildRepository parentChildren) {
+  ProfileService(
+      UserRepository users,
+      ParentChildRepository parentChildren,
+      PageRestrictionService restrictions) {
     this.users = users;
     this.parentChildren = parentChildren;
+    this.restrictions = restrictions;
   }
 
   @Transactional(readOnly = true)
@@ -95,7 +101,8 @@ public class ProfileService {
         user.isMustChangePassword(),
         user.getRole() == Role.PARENT ? parentChildren.findChildUsernames(user.getId()) : null,
         toInstant(user.getLastLoginAt()),
-        toInstant(user.getCreatedAt()));
+        toInstant(user.getCreatedAt()),
+        restrictions.pagesOf(user.getId()));
   }
 
   private static Instant toInstant(OffsetDateTime time) {

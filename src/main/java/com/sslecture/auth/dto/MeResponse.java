@@ -22,4 +22,5 @@ public record MeResponse(
     boolean mustChangePassword,
     List<String> childUsernames,
     Instant lastLoginAt,
-    Instant createdAt) {}
+    Instant createdAt,
+    List<String> restrictedPages) {}

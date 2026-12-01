@@ -35,9 +35,22 @@ class AdminController {
   private final AdminUserService userService;
   private final InviteCodeAdminService inviteService;
 
-  AdminController(AdminUserService userService, InviteCodeAdminService inviteService) {
+  private final ChurchSummaryService churchSummary;
+
+  AdminController(
+      AdminUserService userService,
+      InviteCodeAdminService inviteService,
+      ChurchSummaryService churchSummary) {
     this.userService = userService;
     this.inviteService = inviteService;
+    this.churchSummary = churchSummary;
+  }
+
+  /** 各教會的統計：管理員看全部，牧者看自己負責的教會 */
+  @GetMapping("/church-summary")
+  ApiResponse<List<ChurchSummaryService.Summary>> churchSummary(
+      @AuthenticationPrincipal AuthenticatedUser current) {
+    return ApiResponse.ok(churchSummary.summaries(current.userId()));
   }
 
   @GetMapping("/users")

@@ -24,7 +24,13 @@ class SslectureBackendApplicationTests {
   void liquibaseSeedsReferenceAndTestData() {
     assertThat(count("churches")).isEqualTo(19);
     assertThat(count("courses")).isEqualTo(30);
-    assertThat(count("themes")).isEqualTo(8);
+    // 主題的測試在其他教會新增自己的主題，所以只算種子資料的教會
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM themes t JOIN churches c ON c.id = t.church_id"
+                    + " WHERE c.name = '愛與話語'",
+                Integer.class))
+        .isEqualTo(8);
     // 其他測試會註冊新帳號，所以只算種子帳號
     assertThat(
             jdbc.queryForObject(
