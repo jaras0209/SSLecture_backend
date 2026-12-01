@@ -399,7 +399,11 @@ class ProgressApiTests {
           .andExpect(
               jsonPath("$.data[?(@.username == '" + p + "s1')].completedCount").value(contains(2)));
       call(get("/progress"), as("par"), null)
-          .andExpect(jsonPath("$.data[*].username").value(contains(p + "s1")));
+          .andExpect(jsonPath("$.data[*].username").value(contains(p + "s1")))
+          .andExpect(jsonPath("$.data[0].records[0].sessions").doesNotExist());
+      call(get("/progress").param("includeSessions", "true"), as("par"), null)
+          .andExpect(
+              jsonPath("$.data[0].records[*].sessions[*].lecturer").value(contains("張牧師", "張牧師")));
       call(get("/progress").param("church", B), admin, null)
           .andExpect(jsonPath("$.data[*].username", not(hasItem(p + "s1"))));
     }

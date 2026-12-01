@@ -32,8 +32,9 @@ class ProgressController {
   @GetMapping("/progress")
   ApiResponse<List<ProgressView>> overview(
       @AuthenticationPrincipal AuthenticatedUser current,
-      @RequestParam(required = false) String church) {
-    return ApiResponse.ok(service.overview(current.userId(), church));
+      @RequestParam(required = false) String church,
+      @RequestParam(defaultValue = "false") boolean includeSessions) {
+    return ApiResponse.ok(service.overview(current.userId(), church, includeSessions));
   }
 
   @GetMapping("/progress/{username}")

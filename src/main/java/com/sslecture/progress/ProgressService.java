@@ -82,35 +82,48 @@ public class ProgressService {
   @Transactional(readOnly = true)
   public ProgressView progress(UUID viewerId, String username, boolean includeSessions) {
     User student = visibleStudent(viewer(viewerId), username);
-    List<ListenSession> all = sessions.findByStudent(student.getId());
-    Map<String, List<ListenSession>> byCourse =
-        all.stream()
-            .collect(
-                Collectors.groupingBy(
-                    ListenSession::getCourseId, LinkedHashMap::new, Collectors.toList()));
-    List<RecordView> records = new ArrayList<>();
-    byCourse.forEach((courseId, list) -> {
-      List<SessionRow> rows = list.stream().map(ProgressService::row).toList();
-      records.add(
-          record(
-              courseId,
-              rows,
-              includeSessions ? list.stream().map(SessionView::of).toList() : null));
-    });
-    records.sort(Comparator.comparing(RecordView::courseId));
-    return new ProgressView(student.getUsername(), records.size(), courses.countActive(), records);
+    return view(
+        student, sessions.findByStudent(student.getId()), includeSessions, courses.countActive());
   }
 
-  /** 檢視者看得到的所有學員的進度（不含每一次聽課），可只看一間教會；聽課紀錄一次查出 */
+  /** 檢視者看得到的所有學員的進度，可只看一間教會；{@code includeSessions} 時附上每一次聽課（教師、牧者頁面的 名冊、講師統計與心得）。聽課紀錄一次查出 */
   @Transactional(readOnly = true)
-  public List<ProgressView> overview(UUID viewerId, String churchName) {
+  public List<ProgressView> overview(UUID viewerId, String churchName, boolean includeSessions) {
     User viewer = viewer(viewerId);
     Church church = churchFilter(churchName);
     List<User> students =
         visibility.visibleAccounts(viewer, church).stream()
             .filter(u -> u.getRole() == Role.STUDENT)
             .toList();
-    return summaries(students);
+    if (!includeSessions || students.isEmpty()) {
+      return summaries(students);
+    }
+    Map<UUID, List<ListenSession>> byStudent =
+        sessions.findByStudents(students.stream().map(User::getId).toList()).stream()
+            .collect(Collectors.groupingBy(s -> s.getStudent().getId()));
+    long total = courses.countActive();
+    return students.stream()
+        .map(s -> view(s, byStudent.getOrDefault(s.getId(), List.of()), true, total))
+        .toList();
+  }
+
+  /** 一位學員的進度，由他的聽課紀錄（新的在前）算出 */
+  private static ProgressView view(
+      User student, List<ListenSession> all, boolean includeSessions, long totalCourses) {
+    Map<String, List<ListenSession>> byCourse =
+        all.stream()
+            .collect(
+                Collectors.groupingBy(
+                    ListenSession::getCourseId, LinkedHashMap::new, Collectors.toList()));
+    List<RecordView> records = new ArrayList<>();
+    byCourse.forEach((courseId, list) ->
+        records.add(
+            record(
+                courseId,
+                list.stream().map(ProgressService::row).toList(),
+                includeSessions ? list.stream().map(SessionView::of).toList() : null)));
+    records.sort(Comparator.comparing(RecordView::courseId));
+    return new ProgressView(student.getUsername(), records.size(), totalCourses, records);
   }
 
   /** 教師輔導的學員與完成的課程數：教師本人、管理員 */

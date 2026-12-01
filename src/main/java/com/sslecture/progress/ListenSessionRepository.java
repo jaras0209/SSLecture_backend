@@ -19,6 +19,12 @@ public interface ListenSessionRepository extends JpaRepository<ListenSession, UU
           + " order by s.listenedAt desc, s.createdAt desc")
   List<ListenSession> findByStudentAndCourse(UUID studentId, String courseId);
 
+  /** 這些學員的聽課紀錄（含心得），一次查出，新的在前 */
+  @Query(
+      "select s from ListenSession s where s.student.id in :studentIds"
+          + " order by s.listenedAt desc, s.createdAt desc")
+  List<ListenSession> findByStudents(Collection<UUID> studentIds);
+
   /** 這些學員的聽課紀錄，一次查出（不含心得） */
   @Query(
       """
