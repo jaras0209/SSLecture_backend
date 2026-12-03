@@ -2,7 +2,6 @@ package com.sslecture.care;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -402,18 +401,17 @@ class CareApiTests {
     }
 
     @Test
-    void aParentCodeListsTheChurchsStudents() throws Exception {
+    void aParentCodeSaysTheRoleAndChurchButListsNoStudents() throws Exception {
       preview(invite("parent").toLowerCase())
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.data.role").value("parent"))
           .andExpect(jsonPath("$.data.church").value(A))
-          .andExpect(jsonPath("$.data.students[*].username", hasItem(p + "s.f")))
-          .andExpect(jsonPath("$.data.students[*].username", not(hasItem(p + "sb.m"))));
+          .andExpect(jsonPath("$.data.students").doesNotExist());
     }
 
     @Test
     void otherCodesListNoOneAndWrongCodesAreRefused() throws Exception {
-      preview(invite("teacher")).andExpect(jsonPath("$.data.students", empty()));
+      preview(invite("teacher")).andExpect(jsonPath("$.data.role").value("teacher"));
       preview("SS-STU-NOPE2345")
           .andExpect(status().isBadRequest())
           .andExpect(jsonPath("$.error.code").value("INVALID_INVITE_CODE"));

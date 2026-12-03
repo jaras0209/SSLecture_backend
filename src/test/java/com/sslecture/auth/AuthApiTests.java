@@ -467,13 +467,32 @@ class AuthApiTests {
               """
                   .formatted(STRONG_PASSWORD))
           .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.error.code").value("CHILD_NOT_FOUND"));
+      // every one must be a student of the church: the same answer whichever is wrong
+      postJson(
+              "/auth/register",
+              """
+              {"username": "new.parent", "password": "%s", "inviteCode": "SS-PAR-TEST0001",
+               "childUsernames": ["%s", "no.such.child"]}\
+              """
+                  .formatted(STRONG_PASSWORD, child))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.error.code").value("CHILD_NOT_FOUND"));
+      postJson(
+              "/auth/register",
+              """
+              {"username": "new.parent", "password": "%s", "inviteCode": "SS-PAR-TEST0001",
+               "childUsernames": [" "]}\
+              """
+                  .formatted(STRONG_PASSWORD))
+          .andExpect(status().isBadRequest())
           .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
 
       postJson(
               "/auth/register",
               """
               {"username": "new.parent", "password": "%s", "inviteCode": "SS-PAR-TEST0001",
-               "childUsernames": ["%s", "teacher"]}\
+               "childUsernames": [" %s "]}\
               """
                   .formatted(STRONG_PASSWORD, child.toUpperCase(java.util.Locale.ROOT)))
           .andExpect(status().isOk())

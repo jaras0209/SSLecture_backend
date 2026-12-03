@@ -155,7 +155,7 @@ public class AuthService {
 
     List<User> children = List.of();
     if (role == Role.PARENT) {
-      children = findChildren(request.childUsernames(), church);
+      children = findChildren(request.childUsernames(), church, ip);
     }
 
     User user =
@@ -175,7 +175,7 @@ public class AuthService {
             user.getId(), user.getUsername(), user.getRole(), churchName(user)));
   }
 
-  /** 註冊前確認邀請碼：角色、教會、到期日；家長的邀請碼附上該教會的學員（註冊時選擇綁定的孩子）。錯誤的邀請碼與註冊共用 嘗試次數限制，避免被用來猜邀請碼。 */
+  /** 註冊前確認邀請碼：角色、教會、到期日。錯誤的邀請碼與註冊共用嘗試次數限制，避免被用來猜邀請碼。 */
   @Transactional(readOnly = true)
   public InvitePreview previewInvite(String rawCode, String ip) {
     String code = rawCode == null ? "" : rawCode.strip().toUpperCase(Locale.ROOT);
@@ -187,18 +187,10 @@ public class AuthService {
       throw new BusinessException(ErrorCode.INVALID_INVITE_CODE);
     }
     Church church = invite.getChurch();
-    List<InvitePreview.Child> students =
-        invite.getRole() == Role.PARENT && church != null
-            ? users.findActiveByChurch(church).stream()
-                .filter(u -> u.getRole() == Role.STUDENT)
-                .map(u -> new InvitePreview.Child(u.getUsername(), u.getDisplayName()))
-                .toList()
-            : List.of();
     return new InvitePreview(
         invite.getRole(),
         church == null ? null : church.getName(),
-        invite.getExpiresAt().toInstant(),
-        students);
+        invite.getExpiresAt().toInstant());
   }
 
   /** 換發 Access Token，並順延閒置期限。帳號狀態與角色重新從資料庫讀取。 */
@@ -294,20 +286,34 @@ public class AuthService {
         .orElseThrow(() -> AccountRules.invalid("church", "找不到此教會"));
   }
 
-  /** 家長綁定的孩子：只取同教會、啟用中的學員，其餘忽略；至少要有一位。 */
-  private List<User> findChildren(List<String> usernames, Church church) {
+  /** 一次最多綁定幾位孩子 */
+  static final int MAX_CHILDREN = 10;
+
+  /** 家長填寫的孩子帳號：每一個都須是邀請碼教會中啟用的學員。不符時不說明是哪一個、為什麼（不存在、別的教會、不是學員都一樣）， 並與邀請碼共用嘗試次數限制，避免被用來猜學員的帳號。 */
+  private List<User> findChildren(List<String> usernames, Church church, String ip) {
     List<String> normalized =
         usernames == null
             ? List.of()
-            : usernames.stream().map(AccountRules::normalize).distinct().toList();
+            : usernames.stream()
+                .map(AccountRules::normalize)
+                .filter(u -> !u.isEmpty())
+                .distinct()
+                .toList();
+    if (normalized.isEmpty()) {
+      throw AccountRules.invalid("childUsernames", "請填寫至少一位孩子的帳號");
+    }
+    if (normalized.size() > MAX_CHILDREN) {
+      throw AccountRules.invalid("childUsernames", "一次最多綁定 " + MAX_CHILDREN + " 位孩子");
+    }
     List<User> children =
         users.findByUsernameIn(normalized).stream()
             .filter(u -> u.getRole() == Role.STUDENT && u.isActive())
             .filter(u -> church != null && u.getChurch() != null)
             .filter(u -> u.getChurch().getId().equals(church.getId()))
             .toList();
-    if (children.isEmpty()) {
-      throw AccountRules.invalid("childUsernames", "家長須至少綁定一位同教會的學員");
+    if (children.size() != normalized.size()) {
+      limiter.recordFailure(AuthAction.INVITE_CODE, null, ip);
+      throw new BusinessException(ErrorCode.CHILD_NOT_FOUND);
     }
     return children;
   }
