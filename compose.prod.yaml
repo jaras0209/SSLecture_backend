@@ -1,0 +1,41 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# 正式環境的範例：後端與 MySQL 8.4 一起在一台主機上執行（README〈部署〉）。
+#   cp .env.example .env      # 填入真實的值；.env 不可提交到 Git
+#   docker compose -f compose.prod.yaml up -d --build
+# 雲端的資料庫服務（託管的 MySQL）只需要 backend 這一個服務，把 DB_URL 指向它即可。
+# HTTPS 由前面的反向代理（Nginx、Caddy 或雲端的負載平衡）處理，這裡只開在本機的 8080。
+# ─────────────────────────────────────────────────────────────────────────────
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: sslecture
+      MYSQL_USER: ${DB_USERNAME:?在 .env 設定 DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?在 .env 設定 DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?在 .env 設定 MYSQL_ROOT_PASSWORD}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_as_cs
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      retries: 30
+
+  backend:
+    build: .
+    image: sslecture-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      # 連到上面的 mysql 服務（覆寫 .env 裡的 DB_URL）
+      DB_URL: jdbc:mysql://mysql:3306/sslecture
+    ports:
+      # 只開在本機，由同一台主機上的反向代理轉送；不要直接對外開放
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  mysql-data:

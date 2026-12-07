@@ -19,11 +19,6 @@ spring:
     # 只會清空測試用的資料庫，所以 TEST_DB_URL 不可指向開發或正式的資料庫
     drop-first: true
 
-management:
-  health:
-    redis:
-      enabled: false
-
 app:
   security:
     # 測試用較低的 bcrypt 成本（正式為 12）：示範帳號的雜湊仍是 12，驗證照常

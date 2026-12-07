@@ -43,7 +43,39 @@ docker compose up -d      # 啟動 MySQL 8.4（compose.yaml），資料存在 Do
 |---------|--------|------|
 | `dev`（預設） | Docker 的 MySQL 8.4（`compose.yaml`） | 本地開發 |
 | `test` | Testcontainers 啟動的 MySQL 8.4，或 `TEST_DB_URL` 指定的資料庫 | 自動化測試 |
-| `prod` | MySQL 8.4 + Redis | 正式環境，環境變數見 `.env.example` |
+| `prod` | MySQL 8.4（Redis 只給之後的社群登入） | 正式環境，環境變數見 `.env.example`；容器映像預設啟用 |
+
+## 部署
+
+正式環境以容器映像執行（`Dockerfile`），不論放在雲端或教會的主機都一樣：
+
+```bash
+docker build -t sslecture-backend .
+```
+
+- 映像預設啟用 `prod` profile，以非 root 帳號執行，內建健康檢查（`/actuator/health`）；
+  Java 依容器的記憶體上限調整，記憶體不足時直接結束，交給平台重啟
+- 設定都用環境變數，清單與說明見 `.env.example`。試辦只需要資料庫、`JWT_SECRET` 與前端的網址；
+  Redis 與 Google / LINE 只給之後的社群登入，不設定也能啟動
+- 第一次啟動時 Liquibase 自動建表並建立教會、課程等正式資料，**不含示範帳號**。
+  第一個管理員依前端文件 [7.2](https://github.com/jaras0209/SSLecture_front_end/blob/main/docs/database_schema.md#72-第一個管理員)
+  建立，或以前端的備份匯入工具搬移示範站的資料（文件第 9 節）
+- HTTPS 由前面的反向代理（Nginx、Caddy 或雲端的負載平衡）處理。嘗試次數限制依來源 IP 計算，
+  所以後端以代理送來的 `X-Forwarded-For` 取得使用者的 IP（`FORWARD_HEADERS_STRATEGY`，見 `.env.example`）
+- 前端以 `VITE_API_BASE_URL` 指向後端的網址、`VITE_DEMO_MODE=false` 重新建置；`CORS_ALLOWED_ORIGINS` 設為前端的網址
+
+**一台主機上連同 MySQL 一起執行**（`compose.prod.yaml`）：
+
+```bash
+cp .env.example .env      # 填入真實的值（.env 已在 .gitignore，不可提交）
+docker compose -f compose.prod.yaml up -d --build
+```
+
+MySQL 的資料存在 Docker volume `mysql-data`，**請另外設定每日備份**（例如以 `mysqldump` 匯出到其他地方）。
+後端只開在本機的 8080，由同一台主機上的反向代理轉送。使用雲端的資料庫服務時只需要後端這個容器，把 `DB_URL` 指向它。
+
+CI（`.github/workflows/ci.yml` 的 `image`）每次推送都會建置映像、以 `compose.prod.yaml` 啟動，
+確認健康檢查通過、沒有示範帳號、可以註冊。
 
 ## 資料庫（MySQL 8.4、Liquibase）
 

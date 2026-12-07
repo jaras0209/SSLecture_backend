@@ -18,11 +18,6 @@ spring:
       # 本機沒有 Redis 也能啟動；用到 Redis 的功能（社群登入 code）才需要
       host: ${REDIS_HOST:localhost}
 
-management:
-  health:
-    redis:
-      enabled: false
-
 app:
   jwt:
     # 只供本地開發，正式環境必須以環境變數 JWT_SECRET 提供

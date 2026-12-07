@@ -53,3 +53,58 @@ jobs:
           name: surefire-reports
           path: target/surefire-reports/
           retention-days: 7
+
+  # 正式環境的容器映像（Dockerfile）：建置後以 compose.prod.yaml 與 MySQL 8.4 一起啟動，
+  # 確認 prod profile 不需要 Redis、社群登入的設定也能啟動並通過健康檢查，且沒有示範帳號
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build the image
+        run: docker build -t sslecture-backend .
+
+      - name: Start with MySQL (compose.prod.yaml)
+        run: |
+          # 只給這次檢查的暫時值
+          cp .env.example .env
+          sed -i "s/^DB_USERNAME=$/DB_USERNAME=sslecture/; s/^DB_PASSWORD=$/DB_PASSWORD=ci-$RANDOM-pass/" .env
+          sed -i "s/^MYSQL_ROOT_PASSWORD=$/MYSQL_ROOT_PASSWORD=ci-$RANDOM-root/" .env
+          sed -i "s|^JWT_SECRET=$|JWT_SECRET=$(openssl rand -base64 32)|" .env
+          docker compose -f compose.prod.yaml up -d --no-build
+
+      - name: Wait until healthy
+        run: |
+          id=$(docker compose -f compose.prod.yaml ps -q backend)
+          for i in $(seq 1 60); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' "$id")
+            echo "backend: $status"
+            [ "$status" = healthy ] && exit 0
+            [ "$status" = unhealthy ] && break
+            sleep 5
+          done
+          docker compose -f compose.prod.yaml logs backend
+          exit 1
+
+      - name: Check the running service
+        run: |
+          curl -fsS http://127.0.0.1:8080/actuator/health | grep -q '"status":"UP"'
+          # 正式環境沒有示範帳號
+          curl -sS -X POST -H 'Content-Type: application/json' \
+            -d '{"identifier":"admin","password":"123456"}' http://127.0.0.1:8080/auth/login \
+            | grep -q INVALID_CREDENTIALS
+          # 教會等正式資料已建立：可以註冊一位學員
+          curl -fsS -X POST -H 'Content-Type: application/json' \
+            -d '{"username":"ci.student","password":"Abcdef1!","church":"愛與話語"}' \
+            http://127.0.0.1:8080/auth/register | grep -q '"success":true'
+          # 以非 root 帳號執行
+          [ "$(docker compose -f compose.prod.yaml exec -T backend id -u)" != 0 ]
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f compose.prod.yaml logs
+
+      - name: Stop
+        if: always()
+        run: docker compose -f compose.prod.yaml down -v

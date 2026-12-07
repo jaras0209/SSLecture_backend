@@ -1,6 +1,13 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# 正式環境：MySQL 8.4 + Redis，所有機密都從環境變數讀取（見 .env.example）
+# 正式環境：MySQL 8.4，所有機密都從環境變數讀取（見 .env.example）。
+# Redis、Google / LINE 只給之後的社群登入，目前不設定也能啟動（README〈部署〉）
 # ─────────────────────────────────────────────────────────────────────────────
+server:
+  # 放在反向代理（Nginx、雲端的負載平衡）後面時，以 X-Forwarded-For 取得使用者的 IP：
+  # 嘗試次數限制依來源 IP 計算，否則所有人都會被算成代理的同一個 IP、一起被鎖住。
+  # native 只在請求來自內部網路的代理時才採用這個標頭，直接連進來的人無法偽造
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
+
 spring:
   datasource:
     url: ${DB_URL}
@@ -10,7 +17,7 @@ spring:
     contexts: prod
   data:
     redis:
-      host: ${REDIS_HOST}
+      host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
   # 寄信（忘記密碼、信箱驗證）上線時再加入：spring.mail.host / port / username / password

@@ -40,6 +40,12 @@ spring:
   jackson:
     default-property-inclusion: non_null
 
+  # Redis 只留給之後的社群登入（一次性 code）；目前沒有任何 Redis repository，不必掃描
+  data:
+    redis:
+      repositories:
+        enabled: false
+
 server:
   port: 8080
   servlet:
@@ -52,6 +58,11 @@ management:
     web:
       exposure:
         include: health,info
+  health:
+    # 目前沒有功能用到 Redis：不讓連不上 Redis 使健康檢查變成 DOWN（部署平台會因此一直重啟服務）。
+    # 社群登入改用 Redis 時再打開（REDIS_HEALTH_ENABLED=true）
+    redis:
+      enabled: ${REDIS_HEALTH_ENABLED:false}
 
 springdoc:
   api-docs:

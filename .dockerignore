@@ -1,0 +1,14 @@
+# 只把建置需要的檔案送進 Docker（Dockerfile 只用 mvnw、pom.xml、.mvn、src）
+.git
+.github
+.githooks
+.idea
+.vscode
+target
+*.iml
+.env
+.env.*
+compose*.yaml
+Dockerfile
+README.md
+HELP.md
