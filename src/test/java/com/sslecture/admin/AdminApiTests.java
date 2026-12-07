@@ -175,6 +175,29 @@ class AdminApiTests {
     }
 
     @Test
+    void aGoogleOrLineAccountGetsNoPassword() throws Exception {
+      // A known password would let whoever knows it sign in as that person with a password
+      String username = "social.admin." + System.nanoTime() % 100000;
+      jdbc.update(
+          "INSERT INTO users (username, role, login_method, church_id) VALUES (?, 'student',"
+              + " 'line', (SELECT id FROM churches WHERE name = '愛與話語'))",
+          username);
+      call(put("/admin/users/" + username), admin, "{\"password\": \"Rand0mTemp\"}")
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+      call(
+              post("/auth/reset-password"),
+              admin,
+              "{\"username\": \"%s\", \"newPassword\": \"Rand0mTemp\"}".formatted(username))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+      org.assertj.core.api.Assertions.assertThat(
+              jdbc.queryForObject(
+                  "SELECT password_hash FROM users WHERE username = ?", String.class, username))
+          .isNull();
+    }
+
+    @Test
     void changingTheRoleCleansUpByTheOldRole() throws Exception {
       String teacher = createUser("teacher", "");
       String student = createUser("student", "");
