@@ -226,10 +226,19 @@ class AdminApiTests {
                   String.class,
                   id(teacher)))
           .isEqualTo(AccountCleanup.REASON_ROLE_CHANGED);
+      String linked = "SELECT COUNT(*) FROM lecturers WHERE linked_user_id = ?";
+      assertThat(jdbc.queryForObject(linked, Integer.class, id(teacher))).isEqualTo(1);
 
-      // pastor → parent: the lecturer link goes
+      // pastor → teacher: still teaches, the link stays
+      call(put("/admin/users/" + teacher), admin, "{\"role\": \"teacher\"}")
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.cleanup.lecturerLinks").value(0));
+      assertThat(jdbc.queryForObject(linked, Integer.class, id(teacher))).isEqualTo(1);
+
+      // teacher → parent: the lecturer link goes
       call(put("/admin/users/" + teacher), admin, "{\"role\": \"parent\"}")
           .andExpect(jsonPath("$.data.cleanup.lecturerLinks").value(1));
+      assertThat(jdbc.queryForObject(linked, Integer.class, id(teacher))).isZero();
     }
 
     @Test
