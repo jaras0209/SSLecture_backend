@@ -11,7 +11,7 @@ SSLecture 前端（`../SSLecture`）的後端 API。規格以前端專案的文�
 | 項目 | 版本 / 套件 |
 |------|-------------|
 | Java | 25 |
-| Spring Boot | 4.2.0-RC2（4.2.0 正式版發布後更新 `pom.xml` 的 parent 版本） |
+| Spring Boot | 4.2.0 |
 | Web / 驗證 | `spring-boot-starter-webmvc`、`spring-boot-starter-validation` |
 | 安全 | `spring-boot-starter-security`、`spring-boot-starter-security-oauth2-client`、JJWT 0.13 |
 | 資料 | `spring-boot-starter-data-jpa`、Liquibase、MySQL 8.4（`mysql-connector-j`；開發、測試、正式都用 MySQL） |
@@ -71,11 +71,36 @@ cp .env.example .env      # 填入真實的值（.env 已在 .gitignore，不可
 docker compose -f compose.prod.yaml up -d --build
 ```
 
-MySQL 的資料存在 Docker volume `mysql-data`，**請另外設定每日備份**（例如以 `mysqldump` 匯出到其他地方）。
-後端只開在本機的 8080，由同一台主機上的反向代理轉送。使用雲端的資料庫服務時只需要後端這個容器，把 `DB_URL` 指向它。
+後端只開在本機的 8080，由同一台主機上的反向代理轉送。使用雲端的資料庫服務時只需要後端這個容器，
+把 `DB_URL` 指向它，並使用雲端服務內建的備份。
 
-CI（`.github/workflows/ci.yml` 的 `image`）每次推送都會建置映像、以 `compose.prod.yaml` 啟動，
-確認健康檢查通過、沒有示範帳號、可以註冊。
+### 備份與還原
+
+`compose.prod.yaml` 的 `backup` 服務每天在 `BACKUP_TIME`（台灣時間，預設 03:00）以 `mysqldump` 備份整個資料庫到
+主機的 `./backups`（`sslecture-YYYYMMDD-HHMMSS.sql.gz`），保留 `BACKUP_KEEP_DAYS` 天（預設 14 天）；
+剛啟動而最近 24 小時沒有備份時先備份一次。程式在 `deploy/backup/`。
+
+- 備份時網站照常使用（InnoDB 的一致快照，不鎖表）；寫到一半失敗的檔案不會留下，也不會因此刪掉舊的備份
+- 備份檔含所有人的資料（密碼雜湊、學員心得），只有擁有者能讀；`./backups` 已在 `.gitignore`
+- 最近 26 小時沒有成功的備份時，`backup` 服務的健康檢查變成 `unhealthy`（`docker compose ps` 看得到）
+- **請再把 `./backups` 定期複製到這台主機以外的地方**（另一台電腦、雲端硬碟），主機壞掉時備份才不會一起不見
+
+```bash
+# 立刻備份一次（升級或搬移前）
+docker compose -f compose.prod.yaml exec backup /scripts/mysql-backup.sh now
+
+# 從備份還原（會覆蓋目前的資料）：先停止後端，還原後再啟動
+docker compose -f compose.prod.yaml stop backend
+docker compose -f compose.prod.yaml run --rm --entrypoint /scripts/mysql-restore.sh backup \
+  /backups/sslecture-20261208-030000.sql.gz
+docker compose -f compose.prod.yaml start backend
+```
+
+建議每隔幾個月演練一次還原（例如還原到另一台測試用的主機），確認備份真的能用。
+
+CI（`.github/workflows/ci.yml` 的 `image`）每次推送都會建置映像、以 `compose.prod.yaml` 啟動整套服務，執行
+`deploy/check-stack.sh`：健康檢查通過、沒有示範帳號、可以註冊、以代理送來的 IP 計算嘗試次數，
+並實際備份、刪掉資料、從備份還原，確認資料完整回來。
 
 ## 資料庫（MySQL 8.4、Liquibase）
 

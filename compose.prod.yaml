@@ -2,7 +2,8 @@
 # 正式環境的範例：後端與 MySQL 8.4 一起在一台主機上執行（README〈部署〉）。
 #   cp .env.example .env      # 填入真實的值；.env 不可提交到 Git
 #   docker compose -f compose.prod.yaml up -d --build
-# 雲端的資料庫服務（託管的 MySQL）只需要 backend 這一個服務，把 DB_URL 指向它即可。
+# 雲端的資料庫服務（託管的 MySQL）只需要 backend 這一個服務，把 DB_URL 指向它即可（用它內建的備份）。
+# backup 服務每天自動備份 MySQL 到主機的 ./backups（README〈部署〉的〈備份與還原〉）。
 # HTTPS 由前面的反向代理（Nginx、Caddy 或雲端的負載平衡）處理，這裡只開在本機的 8080。
 # ─────────────────────────────────────────────────────────────────────────────
 services:
@@ -36,6 +37,32 @@ services:
     ports:
       # 只開在本機，由同一台主機上的反向代理轉送；不要直接對外開放
       - "127.0.0.1:8080:8080"
+
+  # 每天在 BACKUP_TIME（台灣時間）以 mysqldump 備份到主機的 ./backups，保留 BACKUP_KEEP_DAYS 天；
+  # 啟動時若最近 24 小時沒有備份，先備份一次。
+  # 立刻備份一次：docker compose -f compose.prod.yaml exec backup /scripts/mysql-backup.sh now
+  # 請再把 ./backups 定期複製到這台主機以外的地方（主機壞掉時備份才不會一起不見）
+  backup:
+    image: mysql:8.4
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    entrypoint: ["/scripts/mysql-backup.sh"]
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_DATABASE: sslecture
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?在 .env 設定 MYSQL_ROOT_PASSWORD}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./deploy/backup:/scripts:ro
+      - ./backups:/backups
+    healthcheck:
+      # 最近 26 小時內有成功的備份
+      test: ["CMD-SHELL", "[ $$(( $$(date +%s) - $$(cat /backups/last-success 2>/dev/null || echo 0) )) -lt 93600 ]"]
+      interval: 5m
+      start_period: 10m
 
 volumes:
   mysql-data:

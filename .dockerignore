@@ -12,3 +12,5 @@ compose*.yaml
 Dockerfile
 README.md
 HELP.md
+backups
+deploy

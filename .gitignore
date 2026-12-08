@@ -39,3 +39,6 @@ build/
 .env
 .env.*
 !.env.example
+
+# compose.prod.yaml 的每日備份（含所有人的資料，不可提交）
+/backups/
