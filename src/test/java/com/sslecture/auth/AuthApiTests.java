@@ -597,6 +597,11 @@ class AuthApiTests {
       // 既有的登入失效
       mvc.perform(bearer(get("/auth/me"), userTokens[0]))
           .andExpect(jsonPath("$.error.code").value("TOKEN_EXPIRED"));
+      // 管理員的操作紀錄記下重設（不記密碼）
+      mvc.perform(bearer(get("/admin/audit-log").param("username", username), admin[0]))
+          .andExpect(jsonPath("$.data.items[0].action").value("user_update"))
+          .andExpect(jsonPath("$.data.items[0].actor").value("admin"))
+          .andExpect(jsonPath("$.data.items[0].detail.password").value(true));
 
       // 用新密碼登入後，只能改密碼
       String[] t = tokens(username, "temp");

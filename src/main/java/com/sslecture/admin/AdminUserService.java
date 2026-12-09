@@ -7,6 +7,8 @@ import com.sslecture.admin.dto.DeletedUser;
 import com.sslecture.admin.dto.Page;
 import com.sslecture.admin.dto.UpdateUserRequest;
 import com.sslecture.admin.dto.UserChange;
+import com.sslecture.audit.AuditAction;
+import com.sslecture.audit.AuditLog;
 import com.sslecture.auth.session.SessionService;
 import com.sslecture.church.Church;
 import com.sslecture.church.ChurchRepository;
@@ -20,7 +22,9 @@ import com.sslecture.user.Role;
 import com.sslecture.user.User;
 import com.sslecture.user.UserRepository;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -38,6 +42,7 @@ public class AdminUserService {
   private final PasswordEncoder passwordEncoder;
   private final SessionService sessions;
   private final AccountCleanup cleanup;
+  private final AuditLog audit;
 
   AdminUserService(
       UserRepository users,
@@ -45,13 +50,15 @@ public class AdminUserService {
       ParentChildRepository parentChildren,
       PasswordEncoder passwordEncoder,
       SessionService sessions,
-      AccountCleanup cleanup) {
+      AccountCleanup cleanup,
+      AuditLog audit) {
     this.users = users;
     this.churches = churches;
     this.parentChildren = parentChildren;
     this.passwordEncoder = passwordEncoder;
     this.sessions = sessions;
     this.cleanup = cleanup;
+    this.audit = audit;
   }
 
   /** 啟用中的帳號；{@code role}、{@code church} 為選填的篩選。 */
@@ -69,7 +76,7 @@ public class AdminUserService {
 
   /** 建立帳號：帳號與信箱規則同註冊；第一次登入須先換掉管理員設定的密碼。 */
   @Transactional
-  public AdminUser create(CreateUserRequest request) {
+  public AdminUser create(CreateUserRequest request, String actor) {
     String username = AccountRules.normalize(request.username());
     String email = AccountRules.normalize(request.email());
     AccountRules.checkUsername(username);
@@ -90,15 +97,25 @@ public class AdminUserService {
     AccountRules.checkLength("displayName", displayName, AccountRules.DISPLAY_NAME_MAX);
     user.setDisplayName(displayName.isEmpty() ? null : displayName);
     user.setMustChangePassword(true);
-    return view(users.save(user));
+    User saved = users.save(user);
+    Map<String, Object> detail = new LinkedHashMap<>();
+    detail.put("role", role.code());
+    detail.put("church", church == null ? null : church.getName());
+    audit.record(actor, AuditAction.USER_CREATE, username, detail);
+    return view(saved);
   }
 
   /** 更新帳號。改角色時先依原本的角色清理（見 {@link AccountCleanup}）；改角色或設定密碼後，該帳號既有的登入全部失效。 */
   @Transactional
-  public UserChange update(String username, UpdateUserRequest request) {
+  public UserChange update(String username, UpdateUserRequest request, String actor) {
     User user = load(username);
     CleanupCounts counts = CleanupCounts.NONE;
     boolean endSessions = false;
+    // what this changes, for the audit log: [before, after]
+    String displayNameBefore = user.getDisplayName();
+    String roleBefore = user.getRole().code();
+    String churchBefore = user.getChurch() == null ? null : user.getChurch().getName();
+    String genderBefore = user.getGender() == null ? null : user.getGender().code();
 
     if (request.displayName() != null) {
       String displayName = request.displayName().strip();
@@ -145,6 +162,22 @@ public class AdminUserService {
       user.invalidateAllSessions();
       sessions.revokeAll(user.getId());
     }
+    Map<String, Object> changes = new LinkedHashMap<>();
+    changed(changes, "displayName", displayNameBefore, user.getDisplayName());
+    changed(changes, "role", roleBefore, user.getRole().code());
+    changed(
+        changes,
+        "church",
+        churchBefore,
+        user.getChurch() == null ? null : user.getChurch().getName());
+    changed(
+        changes, "gender", genderBefore, user.getGender() == null ? null : user.getGender().code());
+    if (request.password() != null) {
+      changes.put("password", true);
+    }
+    if (!changes.isEmpty()) {
+      audit.record(actor, AuditAction.USER_UPDATE, user.getUsername(), changes);
+    }
     return new UserChange(view(user), counts);
   }
 
@@ -160,10 +193,23 @@ public class AdminUserService {
       throw AccountRules.invalid("username", "不能刪除自己的帳號");
     }
     CleanupCounts counts = cleanup.release(user, user.getRole(), null);
+    audit.record(
+        currentUsername,
+        AuditAction.USER_DELETE,
+        user.getUsername(),
+        Map.of("role", user.getRole().code()));
     user.setActive(false);
     user.invalidateAllSessions();
     sessions.revokeAll(user.getId());
     return new DeletedUser(user.getUsername(), counts);
+  }
+
+  /** {@code [before, after]} when they differ (null shown as an empty string) */
+  private static void changed(
+      Map<String, Object> changes, String field, String before, String after) {
+    if (!java.util.Objects.equals(before, after)) {
+      changes.put(field, java.util.Arrays.asList(before, after));
+    }
   }
 
   private User load(String username) {

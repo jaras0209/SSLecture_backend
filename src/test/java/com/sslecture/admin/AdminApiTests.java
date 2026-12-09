@@ -1,6 +1,8 @@
 package com.sslecture.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
@@ -348,6 +350,106 @@ class AdminApiTests {
       call(delete("/admin/invite-codes/SS-STU-NOPE2345"), admin, null)
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.error.code").value("INVITE_CODE_NOT_FOUND"));
+    }
+  }
+
+  // ─── audit log ─────────────────────────────────────────────────────────────
+
+  @Nested
+  class AuditLog {
+
+    private ResultActions about(String username) throws Exception {
+      return call(get("/admin/audit-log").param("username", username), admin, null);
+    }
+
+    @Test
+    void recordsWhoDidWhatToWhomAndNeverAPassword() throws Exception {
+      String user = createUser("teacher", "");
+      call(
+              put("/admin/users/" + user),
+              admin,
+              "{\"role\": \"pastor\", \"password\": \"Rand0mTemp\"}")
+          .andExpect(status().isOk());
+      call(post("/admin/page-restrictions/" + user + "/toggle"), admin, "{\"page\": \"/teacher\"}")
+          .andExpect(status().isOk());
+      call(delete("/admin/users/" + user), admin, null).andExpect(status().isOk());
+
+      String body =
+          about(user)
+              .andExpect(status().isOk())
+              .andExpect(jsonPath("$.data.total").value(4))
+              // newest first
+              .andExpect(
+                  jsonPath("$.data.items[*].action")
+                      .value(
+                          contains(
+                              "user_delete", "page_restriction", "user_update", "user_create")))
+              .andExpect(
+                  jsonPath("$.data.items[*].actor", everyItem(org.hamcrest.Matchers.is("admin"))))
+              .andExpect(
+                  jsonPath("$.data.items[*].target", everyItem(org.hamcrest.Matchers.is(user))))
+              .andExpect(jsonPath("$.data.items[3].detail.role").value("teacher"))
+              .andExpect(
+                  jsonPath("$.data.items[2].detail.role").value(contains("teacher", "pastor")))
+              .andExpect(jsonPath("$.data.items[2].detail.password").value(true))
+              .andExpect(jsonPath("$.data.items[1].detail.page").value("/teacher"))
+              .andExpect(jsonPath("$.data.items[1].detail.restricted").value(true))
+              .andExpect(jsonPath("$.data.items[0].createdAt").isNotEmpty())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      org.assertj.core.api.Assertions.assertThat(body)
+          .doesNotContain("Rand0mTemp")
+          .doesNotContain("Temp-123");
+
+      // filter by action; an unknown one is refused
+      call(
+              get("/admin/audit-log").param("username", user).param("action", "user_update"),
+              admin,
+              null)
+          .andExpect(jsonPath("$.data.items[*].action").value(contains("user_update")));
+      call(get("/admin/audit-log").param("action", "nope"), admin, null)
+          .andExpect(status().isBadRequest());
+      // only for admins
+      call(get("/admin/audit-log"), token("teacher", "123456"), null)
+          .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void anUpdateThatChangesNothingIsNotRecordedAndAFailedOneLeavesNoTrace() throws Exception {
+      String user = createUser("student", "");
+      call(put("/admin/users/" + user), admin, "{\"role\": \"student\"}")
+          .andExpect(status().isOk());
+      call(put("/admin/users/" + user), admin, "{\"role\": \"teacher\", \"gender\": \"nope\"}")
+          .andExpect(status().isBadRequest());
+      about(user).andExpect(jsonPath("$.data.items[*].action").value(contains("user_create")));
+    }
+
+    @Test
+    void anInviteCodeIsRecordedWithoutTheWholeCode() throws Exception {
+      String body =
+          call(post("/admin/invite-codes"), admin, "{\"role\": \"teacher\", \"church\": \"愛與話語\"}")
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      String code = JsonPath.read(body, "$.data.code");
+      call(delete("/admin/invite-codes/" + code), admin, null).andExpect(status().isOk());
+      String masked =
+          code.substring(0, code.lastIndexOf('-') + 1) + "…" + code.substring(code.length() - 4);
+      String log =
+          call(
+                  get("/admin/audit-log").param("username", "admin").param("pageSize", "5"),
+                  admin,
+                  null)
+              .andExpect(jsonPath("$.data.items[0].action").value("invite_revoke"))
+              .andExpect(jsonPath("$.data.items[0].detail.code").value(masked))
+              .andExpect(jsonPath("$.data.items[1].action").value("invite_create"))
+              .andExpect(jsonPath("$.data.items[1].detail.role").value("teacher"))
+              .andExpect(jsonPath("$.data.items[1].detail.church").value("愛與話語"))
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      org.assertj.core.api.Assertions.assertThat(log).doesNotContain(code);
     }
   }
 }

@@ -399,3 +399,18 @@ CREATE TABLE auth_attempts (
 CREATE INDEX idx_auth_attempts_subject ON auth_attempts(action, subject, attempted_at);
 CREATE INDEX idx_auth_attempts_ip      ON auth_attempts(action, ip, attempted_at);
 --rollback DROP TABLE auth_attempts;
+
+--changeset sslecture:001-audit-log
+CREATE TABLE audit_log (
+  id         BIGINT       PRIMARY KEY AUTO_INCREMENT,
+  actor      VARCHAR(30)  NOT NULL,           -- 執行的帳號（帳號名稱，不設外鍵，見 2.23）
+  action     ENUM('user_create', 'user_update', 'user_delete', 'invite_create', 'invite_revoke',
+                    'page_restriction', 'parent_bind', 'parent_unbind') NOT NULL,
+  target     VARCHAR(30),                     -- 受影響的帳號；邀請碼的操作為 NULL
+  detail     JSON,                            -- 依操作而定（不含密碼與完整的邀請碼）
+  created_at DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+);
+CREATE INDEX idx_audit_log_created ON audit_log(created_at);
+CREATE INDEX idx_audit_log_actor   ON audit_log(actor, created_at);
+CREATE INDEX idx_audit_log_target  ON audit_log(target, created_at);
+--rollback DROP TABLE audit_log;

@@ -38,6 +38,7 @@ public class CareService {
   private final Visibility visibility;
   private final ChurchRepository churches;
   private final java.time.Clock clock;
+  private final com.sslecture.audit.AuditLog audit;
 
   CareService(
       UserRepository users,
@@ -45,13 +46,15 @@ public class CareService {
       ParentChildRepository parentChildren,
       Visibility visibility,
       ChurchRepository churches,
-      java.time.Clock clock) {
+      java.time.Clock clock,
+      com.sslecture.audit.AuditLog audit) {
     this.users = users;
     this.assignments = assignments;
     this.parentChildren = parentChildren;
     this.visibility = visibility;
     this.churches = churches;
     this.clock = clock;
+    this.audit = audit;
   }
 
   // ── 列表 ──────────────────────────────────────────────────────────────────
@@ -298,6 +301,13 @@ public class CareService {
   public ChildrenView bind(UUID viewerId, String parentUsername, String studentUsername) {
     User viewer = viewer(viewerId);
     User[] pair = bindingPair(viewer, parentUsername, studentUsername);
+    if (!parentChildren.existsById(new ParentChild.Key(pair[0].getId(), pair[1].getId()))) {
+      audit.record(
+          viewer.getUsername(),
+          com.sslecture.audit.AuditAction.PARENT_BIND,
+          pair[0].getUsername(),
+          Map.of("student", pair[1].getUsername()));
+    }
     parentChildren.bind(pair[0].getId(), pair[1].getId());
     return new ChildrenView(
         pair[0].getUsername(), parentChildren.findChildUsernames(pair[0].getId()));
@@ -307,7 +317,15 @@ public class CareService {
   public ChildrenView unbind(UUID viewerId, String parentUsername, String studentUsername) {
     User viewer = viewer(viewerId);
     User[] pair = bindingPair(viewer, parentUsername, studentUsername);
-    parentChildren.deleteById(new ParentChild.Key(pair[0].getId(), pair[1].getId()));
+    ParentChild.Key key = new ParentChild.Key(pair[0].getId(), pair[1].getId());
+    if (parentChildren.existsById(key)) {
+      audit.record(
+          viewer.getUsername(),
+          com.sslecture.audit.AuditAction.PARENT_UNBIND,
+          pair[0].getUsername(),
+          Map.of("student", pair[1].getUsername()));
+    }
+    parentChildren.deleteById(key);
     parentChildren.flush();
     return new ChildrenView(
         pair[0].getUsername(), parentChildren.findChildUsernames(pair[0].getId()));

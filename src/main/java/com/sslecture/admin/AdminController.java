@@ -9,6 +9,7 @@ import com.sslecture.admin.dto.InviteCodeView;
 import com.sslecture.admin.dto.Page;
 import com.sslecture.admin.dto.UpdateUserRequest;
 import com.sslecture.admin.dto.UserChange;
+import com.sslecture.audit.AuditLog;
 import com.sslecture.auth.jwt.AuthenticatedUser;
 import com.sslecture.common.api.ApiResponse;
 import com.sslecture.common.api.BusinessException;
@@ -37,13 +38,17 @@ class AdminController {
 
   private final ChurchSummaryService churchSummary;
 
+  private final AuditLog audit;
+
   AdminController(
       AdminUserService userService,
       InviteCodeAdminService inviteService,
-      ChurchSummaryService churchSummary) {
+      ChurchSummaryService churchSummary,
+      AuditLog audit) {
     this.userService = userService;
     this.inviteService = inviteService;
     this.churchSummary = churchSummary;
+    this.audit = audit;
   }
 
   /** 各教會的統計：管理員看全部，牧者看自己負責的教會 */
@@ -69,7 +74,7 @@ class AdminController {
       @AuthenticationPrincipal AuthenticatedUser current,
       @Valid @RequestBody CreateUserRequest request) {
     requireAdmin(current);
-    return ApiResponse.ok(userService.create(request));
+    return ApiResponse.ok(userService.create(request, current.username()));
   }
 
   @PutMapping("/users/{username}")
@@ -78,7 +83,7 @@ class AdminController {
       @PathVariable String username,
       @RequestBody UpdateUserRequest request) {
     requireAdmin(current);
-    return ApiResponse.ok(userService.update(username, request));
+    return ApiResponse.ok(userService.update(username, request, current.username()));
   }
 
   @DeleteMapping("/users/{username}")
@@ -100,15 +105,27 @@ class AdminController {
       @AuthenticationPrincipal AuthenticatedUser current,
       @Valid @RequestBody CreateInviteRequest request) {
     requireAdmin(current);
-    return ApiResponse.ok(inviteService.create(request, current.userId()));
+    return ApiResponse.ok(inviteService.create(request, current.userId(), current.username()));
   }
 
   @DeleteMapping("/invite-codes/{code}")
   ApiResponse<Void> revokeInviteCode(
       @AuthenticationPrincipal AuthenticatedUser current, @PathVariable String code) {
     requireAdmin(current);
-    inviteService.revoke(code);
+    inviteService.revoke(code, current.username());
     return ApiResponse.ok();
+  }
+
+  /** 管理操作紀錄：新的在前，可依操作、帳號（執行者或受影響的帳號）篩選 */
+  @GetMapping("/audit-log")
+  ApiResponse<Page<AuditLog.Entry>> auditLog(
+      @AuthenticationPrincipal AuthenticatedUser current,
+      @RequestParam(required = false) String action,
+      @RequestParam(required = false) String username,
+      @RequestParam(defaultValue = "1") int page,
+      @RequestParam(defaultValue = "50") int pageSize) {
+    requireAdmin(current);
+    return ApiResponse.ok(audit.search(action, username, page, pageSize));
   }
 
   private static void requireAdmin(AuthenticatedUser current) {

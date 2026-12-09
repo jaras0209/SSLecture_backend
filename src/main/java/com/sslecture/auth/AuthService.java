@@ -1,5 +1,7 @@
 package com.sslecture.auth;
 
+import com.sslecture.audit.AuditAction;
+import com.sslecture.audit.AuditLog;
 import com.sslecture.auth.attempt.AttemptLimiter;
 import com.sslecture.auth.attempt.AuthAction;
 import com.sslecture.auth.dto.InvitePreview;
@@ -29,6 +31,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -51,6 +54,8 @@ public class AuthService {
   /** 帳號不存在時也比對一次密碼，讓回應時間不透露帳號是否存在。 */
   private final String dummyHash;
 
+  private final AuditLog audit;
+
   AuthService(
       UserRepository users,
       ChurchRepository churches,
@@ -60,7 +65,8 @@ public class AuthService {
       JwtService jwt,
       AttemptLimiter limiter,
       PasswordEncoder passwordEncoder,
-      Clock clock) {
+      Clock clock,
+      AuditLog audit) {
     this.users = users;
     this.churches = churches;
     this.inviteCodes = inviteCodes;
@@ -70,6 +76,7 @@ public class AuthService {
     this.limiter = limiter;
     this.passwordEncoder = passwordEncoder;
     this.clock = clock;
+    this.audit = audit;
     this.dummyHash = passwordEncoder.encode("dummy-password-for-timing");
   }
 
@@ -290,6 +297,8 @@ public class AuthService {
     user.setPasswordHash(passwordEncoder.encode(newPassword));
     user.setMustChangePassword(true);
     user.invalidateAllSessions();
+    audit.record(
+        current.username(), AuditAction.USER_UPDATE, user.getUsername(), Map.of("password", true));
   }
 
   private Church findChurch(String name) {

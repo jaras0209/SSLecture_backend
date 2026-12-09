@@ -1,5 +1,7 @@
 package com.sslecture.restriction;
 
+import com.sslecture.audit.AuditAction;
+import com.sslecture.audit.AuditLog;
 import com.sslecture.common.api.BusinessException;
 import com.sslecture.common.api.ErrorCode;
 import com.sslecture.user.AccountRules;
@@ -27,9 +29,13 @@ public class PageRestrictionService {
   private final PageRestrictionRepository restrictions;
   private final UserRepository users;
 
-  PageRestrictionService(PageRestrictionRepository restrictions, UserRepository users) {
+  private final AuditLog audit;
+
+  PageRestrictionService(
+      PageRestrictionRepository restrictions, UserRepository users, AuditLog audit) {
     this.restrictions = restrictions;
     this.users = users;
+    this.audit = audit;
   }
 
   /** 這個帳號關閉的頁面 */
@@ -62,7 +68,10 @@ public class PageRestrictionService {
   /** 有則移除、無則新增；回傳之後的清單 */
   @Transactional
   public List<String> toggle(UUID viewerId, String username, String page) {
-    requireAdmin(viewerId);
+    User admin = viewer(viewerId);
+    if (admin.getRole() != Role.ADMIN) {
+      throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
     User user = target(username);
     String path = page == null ? "" : page.strip();
     if (!PAGE.matcher(path).matches()) {
@@ -73,7 +82,12 @@ public class PageRestrictionService {
         .ifPresentOrElse(
             restrictions::delete, () -> restrictions.save(new PageRestriction(user.getId(), path)));
     restrictions.flush();
-    return restrictions.findPages(user.getId());
+    List<String> pages = restrictions.findPages(user.getId());
+    Map<String, Object> detail = new LinkedHashMap<>();
+    detail.put("page", path);
+    detail.put("restricted", pages.contains(path));
+    audit.record(admin.getUsername(), AuditAction.PAGE_RESTRICTION, user.getUsername(), detail);
+    return pages;
   }
 
   private void requireAdmin(UUID viewerId) {

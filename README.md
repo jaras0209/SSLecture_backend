@@ -120,7 +120,7 @@ changelog 位於 `src/main/resources/db/changelog/`：
 ```
 db.changelog-master.yaml           主檔：依序 include
 changes/000-database-charset.sql   資料庫的字元集 utf8mb4、區分大小寫的定序 utf8mb4_0900_as_cs
-changes/001-schema.sql             22 張表與索引（文件第 6 節），每張表一個 changeset
+changes/001-schema.sql             23 張表與索引（文件第 6 節），每張表一個 changeset
 changes/002-seed-reference-data.sql  教會、課程、專題主題範例（文件 7.1，所有環境）
 changes/003-seed-dev-users.sql     示範帳號（文件 7.3，只在 dev、test）
 ```

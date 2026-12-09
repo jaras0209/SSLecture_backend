@@ -3,6 +3,8 @@ package com.sslecture.admin;
 import com.sslecture.admin.dto.CreateInviteRequest;
 import com.sslecture.admin.dto.CreatedInvite;
 import com.sslecture.admin.dto.InviteCodeView;
+import com.sslecture.audit.AuditAction;
+import com.sslecture.audit.AuditLog;
 import com.sslecture.auth.invite.InviteCode;
 import com.sslecture.auth.invite.InviteCodeRepository;
 import com.sslecture.church.Church;
@@ -18,6 +20,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,16 +53,27 @@ public class InviteCodeAdminService {
   private final ChurchRepository churches;
   private final UserRepository users;
   private final Clock clock;
+  private final AuditLog audit;
 
   InviteCodeAdminService(
       InviteCodeRepository inviteCodes,
       ChurchRepository churches,
       UserRepository users,
-      Clock clock) {
+      Clock clock,
+      AuditLog audit) {
     this.inviteCodes = inviteCodes;
     this.churches = churches;
     this.users = users;
     this.clock = clock;
+    this.audit = audit;
+  }
+
+  /** 紀錄中的邀請碼只留角色前綴與最後 4 碼（SS-TCH-…AB12）：認得出是哪一組，但看紀錄的人不能拿去註冊。 */
+  static String masked(String code) {
+    int dash = code.lastIndexOf('-');
+    return dash < 0 || code.length() - dash <= 5
+        ? code
+        : code.substring(0, dash + 1) + "…" + code.substring(code.length() - 4);
   }
 
   @Transactional(readOnly = true)
@@ -69,7 +83,7 @@ public class InviteCodeAdminService {
 
   /** 產生邀請碼：SS-{角色前綴}-{8 個隨機字元}，以密碼學安全的亂數產生。 */
   @Transactional
-  public CreatedInvite create(CreateInviteRequest request, UUID createdBy) {
+  public CreatedInvite create(CreateInviteRequest request, UUID createdBy, String actor) {
     Role role = AdminUserService.parseRole(request.role());
     int days = request.expiryDays() == null ? DEFAULT_EXPIRY_DAYS : request.expiryDays();
     if (days < 1 || days > MAX_EXPIRY_DAYS) {
@@ -94,12 +108,17 @@ public class InviteCodeAdminService {
       code = "SS-" + PREFIX.get(role) + "-" + random(RANDOM_LENGTH);
     } while (inviteCodes.existsById(code));
     inviteCodes.save(InviteCode.issue(code, role, church, admin, expiresAt));
+    Map<String, Object> detail = new LinkedHashMap<>();
+    detail.put("code", masked(code));
+    detail.put("role", role.code());
+    detail.put("church", church == null ? null : church.getName());
+    audit.record(actor, AuditAction.INVITE_CREATE, null, detail);
     return new CreatedInvite(code, expiresAt.toInstant());
   }
 
   /** 作廢尚未使用的邀請碼。比對不分大小寫、去掉前後空白。 */
   @Transactional
-  public void revoke(String rawCode) {
+  public void revoke(String rawCode, String actor) {
     String code = rawCode == null ? "" : rawCode.strip().toUpperCase(Locale.ROOT);
     InviteCode invite =
         inviteCodes
@@ -109,6 +128,7 @@ public class InviteCodeAdminService {
       throw new BusinessException(ErrorCode.INVITE_CODE_ALREADY_USED);
     }
     invite.revoke();
+    audit.record(actor, AuditAction.INVITE_REVOKE, null, Map.of("code", masked(code)));
   }
 
   private static String random(int length) {

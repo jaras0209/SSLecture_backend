@@ -313,6 +313,14 @@ class CareApiTests {
           .andExpect(jsonPath("$.data.parents").value(containsInAnyOrder(names("par"))));
       call(delete("/parents/" + p + "par/children/" + p + "s.f"), pastor, null)
           .andExpect(jsonPath("$.data.children").value(containsInAnyOrder(names("s.m"))));
+      // both are in the admins' audit log, by the pastor; binding again what is bound is not
+      call(put("/parents/" + p + "par/children/" + p + "s.m"), pastor, null)
+          .andExpect(status().isOk());
+      call(get("/admin/audit-log").param("username", p + "par"), admin, null)
+          .andExpect(
+              jsonPath("$.data.items[?(@.actor == '" + p + "pa')].action")
+                  .value(contains("parent_unbind", "parent_bind")))
+          .andExpect(jsonPath("$.data.items[0].detail.student").value(p + "s.f"));
     }
 
     @Test
