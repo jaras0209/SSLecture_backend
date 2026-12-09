@@ -32,6 +32,17 @@ public interface ParentChildRepository extends JpaRepository<ParentChild, Parent
       """)
   List<Object[]> findChildUsernamesOf(java.util.Collection<UUID> parentIds);
 
+  /** {@code since} 之後建立的綁定：每列為 {家長, 孩子, 綁定時間}，新的在前；只含啟用中的帳號 */
+  @Query(
+      """
+      select p, s, pc.boundAt from ParentChild pc
+        join User p on p.id = pc.id.parentId
+        join User s on s.id = pc.id.studentId
+      where pc.boundAt > :since and p.active = true and s.active = true
+      order by pc.boundAt desc
+      """)
+  List<Object[]> findBoundSince(java.time.OffsetDateTime since);
+
   @Query("select pc.id.studentId from ParentChild pc where pc.id.parentId = :parentId")
   List<UUID> findChildIds(UUID parentId);
 

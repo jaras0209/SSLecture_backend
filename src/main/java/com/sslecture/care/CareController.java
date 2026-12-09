@@ -96,6 +96,13 @@ class CareController {
     return ApiResponse.ok(care.unbind(current.userId(), parentUsername, studentUsername));
   }
 
+  /** 最近新綁定的家長（輔導教師、牧者、管理員確認是不是本人的家長） */
+  @GetMapping("/parent-bindings/recent")
+  ApiResponse<java.util.List<com.sslecture.care.dto.RecentBinding>> recentBindings(
+      @AuthenticationPrincipal AuthenticatedUser current) {
+    return ApiResponse.ok(care.recentBindings(current.userId()));
+  }
+
   @GetMapping("/students/{studentUsername}/parents")
   ApiResponse<ParentsView> parents(
       @AuthenticationPrincipal AuthenticatedUser current, @PathVariable String studentUsername) {

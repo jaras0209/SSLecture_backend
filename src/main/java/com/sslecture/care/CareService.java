@@ -6,6 +6,7 @@ import com.sslecture.care.dto.ChildrenView;
 import com.sslecture.care.dto.GenderResult;
 import com.sslecture.care.dto.Member;
 import com.sslecture.care.dto.ParentsView;
+import com.sslecture.care.dto.RecentBinding;
 import com.sslecture.church.Church;
 import com.sslecture.church.ChurchRepository;
 import com.sslecture.common.api.BusinessException;
@@ -36,18 +37,21 @@ public class CareService {
   private final ParentChildRepository parentChildren;
   private final Visibility visibility;
   private final ChurchRepository churches;
+  private final java.time.Clock clock;
 
   CareService(
       UserRepository users,
       StudentAssignmentRepository assignments,
       ParentChildRepository parentChildren,
       Visibility visibility,
-      ChurchRepository churches) {
+      ChurchRepository churches,
+      java.time.Clock clock) {
     this.users = users;
     this.assignments = assignments;
     this.parentChildren = parentChildren;
     this.visibility = visibility;
     this.churches = churches;
+    this.clock = clock;
   }
 
   // ── 列表 ──────────────────────────────────────────────────────────────────
@@ -229,6 +233,52 @@ public class CareService {
     }
     return new ChildrenView(
         parent.getUsername(), parentChildren.findChildUsernames(parent.getId()));
+  }
+
+  /** 最近幾天內新綁定的家長顯示多久 */
+  public static final int RECENT_BINDING_DAYS = 14;
+
+  /**
+   * 最近 {@value #RECENT_BINDING_DAYS} 天新綁定的家長（家長以邀請碼註冊時自己填孩子的帳號，綁定立即生效）：
+   * 輔導教師看自己輔導的學員，牧者看負責的教會，管理員看全部；其他角色沒有。
+   */
+  @Transactional(readOnly = true)
+  public List<RecentBinding> recentBindings(UUID viewerId) {
+    User viewer = viewer(viewerId);
+    if (viewer.getRole() != Role.ADMIN
+        && viewer.getRole() != Role.PASTOR
+        && viewer.getRole() != Role.TEACHER) {
+      return List.of();
+    }
+    java.util.function.Predicate<User> mine =
+        switch (viewer.getRole()) {
+          case ADMIN -> s -> true;
+          case PASTOR -> s -> visibility.pastorsChurchOf(viewer, s);
+          case TEACHER -> {
+            java.util.Set<UUID> mentored =
+                assignments.findByTeacherId(viewer.getId()).stream()
+                    .map(a -> a.getStudent().getId())
+                    .collect(java.util.stream.Collectors.toSet());
+            yield s -> mentored.contains(s.getId());
+          }
+          default -> s -> false;
+        };
+    OffsetDateTime since = OffsetDateTime.now(clock).minusDays(RECENT_BINDING_DAYS);
+    return parentChildren.findBoundSince(since).stream()
+        .filter(row -> mine.test((User) row[1]))
+        .map(row -> {
+          User parent = (User) row[0];
+          String name =
+              parent.getDisplayName() == null || parent.getDisplayName().isBlank()
+                  ? parent.getUsername()
+                  : parent.getDisplayName();
+          return new RecentBinding(
+              parent.getUsername(),
+              name,
+              ((User) row[1]).getUsername(),
+              ((OffsetDateTime) row[2]).toInstant());
+        })
+        .toList();
   }
 
   /** 綁定某學員的家長：負責的牧者、管理員 */

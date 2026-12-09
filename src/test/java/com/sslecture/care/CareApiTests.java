@@ -417,4 +417,46 @@ class CareApiTests {
           .andExpect(jsonPath("$.error.code").value("INVALID_INVITE_CODE"));
     }
   }
+
+  // ─── recent parent bindings ────────────────────────────────────────────────
+
+  @Nested
+  class RecentBindings {
+
+    private ResultActions recent(String who) throws Exception {
+      return call(get("/parent-bindings/recent"), as(who), null);
+    }
+
+    private String mine(String parent, String student) {
+      return "$.data[?(@.parentUsername == '%s' && @.studentUsername == '%s')]"
+          .formatted(p + parent, p + student);
+    }
+
+    @Test
+    void theMentorThePastorAndAdminsSeeANewBindingForAFortnight() throws Exception {
+      // par was bound to s.m in setUp; t.m mentors s.m
+      call(put("/assignments/" + p + "s.m"), admin, "{\"teacher\": \"" + p + "t.m\"}")
+          .andExpect(status().isOk());
+      recent("t.m")
+          .andExpect(status().isOk())
+          .andExpect(jsonPath(mine("par", "s.m") + ".parentName", hasItem(p + "par")))
+          .andExpect(jsonPath(mine("par", "s.m") + ".boundAt").isNotEmpty());
+      recent("pa").andExpect(jsonPath(mine("par", "s.m")).isNotEmpty());
+      call(get("/parent-bindings/recent"), admin, null)
+          .andExpect(jsonPath(mine("par", "s.m")).isNotEmpty());
+      // not their student, another church, or not someone who looks after students
+      recent("t.f").andExpect(jsonPath(mine("par", "s.m")).isEmpty());
+      recent("pb").andExpect(jsonPath(mine("par", "s.m")).isEmpty());
+      recent("s.m").andExpect(jsonPath("$.data").isEmpty());
+      recent("par").andExpect(jsonPath("$.data").isEmpty());
+
+      // older than 14 days: no longer shown
+      jdbc.update(
+          "UPDATE parent_children SET bound_at = NOW(3) - INTERVAL 15 DAY WHERE parent_id = (SELECT"
+              + " id FROM users WHERE username = ?)",
+          p + "par");
+      recent("t.m").andExpect(jsonPath(mine("par", "s.m")).isEmpty());
+      recent("pa").andExpect(jsonPath(mine("par", "s.m")).isEmpty());
+    }
+  }
 }
