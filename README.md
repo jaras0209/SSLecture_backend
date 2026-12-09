@@ -74,6 +74,16 @@ docker compose -f compose.prod.yaml up -d --build
 後端只開在本機的 8080，由同一台主機上的反向代理轉送。使用雲端的資料庫服務時只需要後端這個容器，
 把 `DB_URL` 指向它，並使用雲端服務內建的備份。
 
+### 日誌
+
+每個服務的日誌最多保留 5 個 10 MB 的檔案，舊的自動刪除（`compose.prod.yaml` 的 `x-logging`），不會塞滿硬碟。
+
+```bash
+docker compose -f compose.prod.yaml ps                      # 各服務是否在執行、是否健康（backup 不健康＝最近沒有成功的備份）
+docker compose -f compose.prod.yaml logs --tail 200 backend # 後端最近的日誌（錯誤、被鎖住的嘗試等）
+docker compose -f compose.prod.yaml logs backup             # 每次備份的結果
+```
+
 ### 備份與還原
 
 `compose.prod.yaml` 的 `backup` 服務每天在 `BACKUP_TIME`（台灣時間，預設 03:00）以 `mysqldump` 備份整個資料庫到

@@ -4,6 +4,7 @@
 #   1. 後端健康、沒有示範帳號、可以註冊、以非 root 帳號執行
 #   2. 放在代理後面時以 X-Forwarded-For 記錄使用者的 IP（嘗試次數限制依它計算）
 #   3. 每日備份服務：啟動時就備份一次；之後刪掉資料再從備份還原，資料完整回來
+#   4. 每個服務的日誌有大小上限（不會塞滿硬碟）
 #
 # 需要先有 .env（見 .env.example）與 sslecture-backend 映像。結束時不關閉服務：
 #   docker compose -f compose.prod.yaml down -v
@@ -67,4 +68,11 @@ wait_healthy backend
 # 還原後學員回來了，可以登入
 curl -fsS -X POST -H 'Content-Type: application/json' \
   -d '{"identifier":"stack.student","password":"Abcdef1!"}' "$api/auth/login" | grep -q accessToken
+echo 'ok'
+
+echo '── 4. 日誌的大小上限'
+for svc in mysql backend backup; do
+  config=$(docker inspect -f '{{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}' "$(compose ps -q "$svc")")
+  [ "$config" = 'json-file 10m 5' ] || { echo "$svc 的日誌設定是 '$config'" >&2; exit 1; }
+done
 echo 'ok'

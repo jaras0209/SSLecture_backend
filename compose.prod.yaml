@@ -6,10 +6,19 @@
 # backup 服務每天自動備份 MySQL 到主機的 ./backups（README〈部署〉的〈備份與還原〉）。
 # HTTPS 由前面的反向代理（Nginx、Caddy 或雲端的負載平衡）處理，這裡只開在本機的 8080。
 # ─────────────────────────────────────────────────────────────────────────────
+# 每個服務的日誌：Docker 預設會一直累積、不會刪除，長期執行會塞滿硬碟（網站與資料庫一起停擺）。
+# 這裡每個服務最多保留 5 個 10 MB 的檔案，舊的自動刪除。查看：docker compose -f compose.prod.yaml logs <服務>
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
 services:
   mysql:
     image: mysql:8.4
     restart: unless-stopped
+    logging: *logging
     environment:
       MYSQL_DATABASE: sslecture
       MYSQL_USER: ${DB_USERNAME:?在 .env 設定 DB_USERNAME}
@@ -27,6 +36,7 @@ services:
     build: .
     image: sslecture-backend
     restart: unless-stopped
+    logging: *logging
     depends_on:
       mysql:
         condition: service_healthy
@@ -45,6 +55,7 @@ services:
   backup:
     image: mysql:8.4
     restart: unless-stopped
+    logging: *logging
     depends_on:
       mysql:
         condition: service_healthy
