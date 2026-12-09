@@ -112,10 +112,27 @@ public class AuthService {
   /**
    * 註冊。有邀請碼時依邀請碼的角色與教會；沒有時一律為學員，且須選擇教會。
    *
-   * <p>註冊後不自動登入（規格的回應沒有 Token）。
+   * <p>註冊後不自動登入（規格的回應沒有 Token）。沒有邀請碼的註冊不分成功失敗都計入 {@link AuthAction#REGISTER} 的次數限制（同一個 IP
+   * 每小時的上限）；有邀請碼的註冊受邀請碼本身與其錯誤次數限制。
    */
   @Transactional
   public RegisterResponse register(RegisterRequest request, String ip) {
+    boolean open = request.inviteCode() == null || request.inviteCode().isBlank();
+    if (!open) {
+      return registerAccount(request, ip);
+    }
+    limiter.check(AuthAction.REGISTER, null, ip);
+    try {
+      RegisterResponse response = registerAccount(request, ip);
+      limiter.recordSuccess(AuthAction.REGISTER, response.user().username(), ip);
+      return response;
+    } catch (RuntimeException e) {
+      limiter.recordFailure(AuthAction.REGISTER, null, ip);
+      throw e;
+    }
+  }
+
+  private RegisterResponse registerAccount(RegisterRequest request, String ip) {
     String username = AccountRules.normalize(request.username());
     String email = AccountRules.normalize(request.email());
     AccountRules.checkUsername(username);

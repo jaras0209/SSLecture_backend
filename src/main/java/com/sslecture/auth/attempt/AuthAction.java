@@ -11,7 +11,9 @@ public enum AuthAction implements CodedEnum {
   PASSWORD_FORGOT("password_forgot"),
   PASSWORD_RESET("password_reset"),
   PASSWORD_CHANGE("password_change"),
-  OAUTH_EXCHANGE("oauth_exchange");
+  OAUTH_EXCHANGE("oauth_exchange"),
+  /** 沒有邀請碼的註冊：成功與否都計入，限制同一個 IP 建立帳號的速度 */
+  REGISTER("register");
 
   private final String code;
 

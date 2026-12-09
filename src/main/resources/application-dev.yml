@@ -19,6 +19,9 @@ spring:
       host: ${REDIS_HOST:localhost}
 
 app:
+  security:
+    # 開發與接上後端的瀏覽器測試會從同一個 IP 註冊很多帳號（正式環境預設每小時 20 個）
+    registrations-per-hour: 1000
   jwt:
     # 只供本地開發，正式環境必須以環境變數 JWT_SECRET 提供
     secret: ${JWT_SECRET:ZGV2LW9ubHktc2VjcmV0LWRvLW5vdC11c2UtaW4tcHJvZHVjdGlvbi0xMjM0NTY3OA==}

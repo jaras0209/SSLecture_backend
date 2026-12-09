@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -18,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>同時以「帳號」與「來源 IP」各算一份失敗次數；達到上限時回 429，並在 {@code Retry-After} 告知還要等多久。只計算失敗，帳號成功一次後先前的失敗不再計算（IP
  * 的計數不因成功而清除）。被鎖期間不再記錄嘗試，所以一直重試也不會延長鎖定時間。
+ *
+ * <p>沒有邀請碼的註冊（{@link AuthAction#REGISTER}）不分成功失敗、每一次都計入：限制同一個 IP 建立帳號的速度，
+ * 也讓「這個帳號已被使用」不能被大量用來試出有哪些帳號。上限為 {@code app.security.registrations-per-hour}。
  */
 @Service
 public class AttemptLimiter {
@@ -34,17 +38,22 @@ public class AttemptLimiter {
           AuthAction.LOGIN, new Rule(5, MINUTES_15),
           AuthAction.PASSWORD_CHANGE, new Rule(5, MINUTES_15));
 
-  private static final Map<AuthAction, Rule> IP_RULES =
-      Map.of(
-          AuthAction.LOGIN, new Rule(20, MINUTES_15),
-          AuthAction.INVITE_CODE, new Rule(10, Duration.ofHours(1)));
+  private final Map<AuthAction, Rule> ipRules;
 
   private final AuthAttemptRepository repository;
   private final Clock clock;
 
-  AttemptLimiter(AuthAttemptRepository repository, Clock clock) {
+  AttemptLimiter(
+      AuthAttemptRepository repository,
+      Clock clock,
+      @Value("${app.security.registrations-per-hour:20}") int registrationsPerHour) {
     this.repository = repository;
     this.clock = clock;
+    this.ipRules =
+        Map.of(
+            AuthAction.LOGIN, new Rule(20, MINUTES_15),
+            AuthAction.INVITE_CODE, new Rule(10, Duration.ofHours(1)),
+            AuthAction.REGISTER, new Rule(registrationsPerHour, Duration.ofHours(1)));
   }
 
   /**
@@ -70,12 +79,15 @@ public class AttemptLimiter {
       wait = max(wait, remainingLock(subjectRule, failures, now));
     }
 
-    Rule ipRule = IP_RULES.get(action);
+    Rule ipRule = ipRules.get(action);
     if (ipRule != null) {
-      List<OffsetDateTime> failures =
-          repository.findFailuresByIp(
-              action, ip, now.minus(ipRule.window()), Limit.of(ipRule.maxFailures()));
-      wait = max(wait, remainingLock(ipRule, failures, now));
+      OffsetDateTime since = now.minus(ipRule.window());
+      Limit limit = Limit.of(ipRule.maxFailures());
+      List<OffsetDateTime> counted =
+          action == AuthAction.REGISTER
+              ? repository.findAttemptsByIp(action, ip, since, limit)
+              : repository.findFailuresByIp(action, ip, since, limit);
+      wait = max(wait, remainingLock(ipRule, counted, now));
     }
 
     if (wait.isPositive()) {

@@ -390,7 +390,7 @@ CREATE TABLE course_feedback_reads (
 CREATE TABLE auth_attempts (
   id           BIGINT       PRIMARY KEY AUTO_INCREMENT,
   action       ENUM('login', 'invite_code', 'password_forgot', 'password_reset',
-                    'password_change', 'oauth_exchange') NOT NULL,
+                    'password_change', 'oauth_exchange', 'register') NOT NULL,
   subject      VARCHAR(255),                  -- 帳號或信箱（小寫），不設外鍵（見 2.22）
   ip           VARCHAR(45)  NOT NULL,         -- IPv4 或 IPv6 的文字形式
   succeeded    BOOLEAN      NOT NULL,

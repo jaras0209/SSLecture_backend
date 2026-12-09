@@ -21,6 +21,8 @@ spring:
 
 app:
   security:
+    # 測試會從同一個 IP 註冊很多帳號；上限的測試以另一個 IP 填滿這個數字（AuthApiTests）
+    registrations-per-hour: 100
     # 測試用較低的 bcrypt 成本（正式為 12）：示範帳號的雜湊仍是 12，驗證照常
     bcrypt-strength: 4
   jwt:

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -38,6 +39,10 @@ class AuthApiTests {
 
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
+
+  /** The open-registration limit in the test profile (application-test.yml) */
+  @Value("${app.security.registrations-per-hour}")
+  int registrationsPerHour;
 
   @BeforeEach
   void clearAttempts() {
@@ -449,6 +454,73 @@ class AuthApiTests {
                   .formatted(STRONG_PASSWORD))
           .andExpect(status().isTooManyRequests())
           .andExpect(retryAfterAbout(3600));
+    }
+
+    /** Register from another address than the other tests, so their accounts don't count here */
+    private ResultActions registerFrom(String ip, String json) throws Exception {
+      return mvc.perform(
+          post("/auth/register")
+              .contentType(MediaType.APPLICATION_JSON)
+              .content(json)
+              .with(request -> {
+                request.setRemoteAddr(ip);
+                return request;
+              }));
+    }
+
+    @Test
+    void limitsOpenRegistrationsPerIpCountingFailuresToo() throws Exception {
+      String ip = "198.51.100.20";
+      // the hour's registrations from this address so far, all but one (failed ones count too)
+      for (int i = 0; i < registrationsPerHour - 1; i++) {
+        jdbc.update(
+            "INSERT INTO auth_attempts (action, ip, succeeded, attempted_at) VALUES ('register', ?,"
+                + " ?, NOW(3) - INTERVAL 30 MINUTE)",
+            ip,
+            i % 2 == 0);
+      }
+      // a taken name still counts: the last one allowed
+      registerFrom(
+              ip,
+              """
+              {"username": "student", "password": "%s", "church": "愛與話語"}\
+              """
+                  .formatted(STRONG_PASSWORD))
+          .andExpect(jsonPath("$.error.code").value("USERNAME_TAKEN"));
+      registerFrom(
+              ip,
+              """
+              {"username": "too.many", "password": "%s", "church": "愛與話語"}\
+              """
+                  .formatted(STRONG_PASSWORD))
+          .andExpect(status().isTooManyRequests())
+          .andExpect(retryAfterAbout(1800));
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT COUNT(*) FROM users WHERE username = 'too.many'", Integer.class))
+          .isZero();
+
+      // another address registers as usual
+      registerFrom(
+              "198.51.100.21",
+              """
+              {"username": "other.place", "password": "%s", "church": "愛與話語"}\
+              """
+                  .formatted(STRONG_PASSWORD))
+          .andExpect(status().isOk());
+
+      // an invite code is not limited by this: codes are handed out one by one
+      jdbc.update(
+          "INSERT INTO invite_codes (code, role, church_id, expires_at) VALUES ('SS-STU-LIMIT001',"
+              + " 'student', (SELECT id FROM churches WHERE name = '愛與話語'), CURRENT_TIMESTAMP +"
+              + " INTERVAL '1' DAY)");
+      registerFrom(
+              ip,
+              """
+              {"username": "with.code", "password": "%s", "inviteCode": "SS-STU-LIMIT001"}\
+              """
+                  .formatted(STRONG_PASSWORD))
+          .andExpect(status().isOk());
     }
 
     @Test

@@ -72,6 +72,10 @@ springdoc:
 
 app:
   # 牆上時間一律以 Asia/Taipei 解讀，見 com.sslecture.common.time.WallClockTime
+  security:
+    # 沒有邀請碼的註冊，同一個 IP 每小時最多幾次（成功失敗都算）。教會以同一個網路一次讓很多學員註冊時，
+    # 請改用邀請碼（不受這個限制），或暫時調高 REGISTRATIONS_PER_HOUR
+    registrations-per-hour: ${REGISTRATIONS_PER_HOUR:20}
   jwt:
     secret: ${JWT_SECRET}
     access-token-expiry: 1h
