@@ -73,6 +73,10 @@ public class PageRestrictionService {
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
     User user = target(username);
+    // 關閉自己的頁面（例如 /admin）會把自己鎖在管理頁面外
+    if (user.getId().equals(admin.getId())) {
+      throw AccountRules.invalid("username", "不能限制自己的頁面");
+    }
     String path = page == null ? "" : page.strip();
     if (!PAGE.matcher(path).matches()) {
       throw AccountRules.invalid("page", "須為以 / 開頭的頁面路徑");

@@ -346,6 +346,10 @@ public class BookingService {
     Viewer v = viewer(viewerId);
     BookingSession s = session(sessionId);
     requireOwner(v, s);
+    // 已取消或已完成的場次不再加人
+    if (!"pending".equals(s.getStatus()) && !"confirmed".equals(s.getStatus())) {
+      throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION);
+    }
     User student = student(username);
     if (v.user.getRole() != Role.ADMIN && !visibility.canView(v.user, student)) {
       throw new BusinessException(ErrorCode.STUDENT_NOT_VISIBLE);
@@ -569,14 +573,22 @@ public class BookingService {
         .orElseThrow(() -> new BusinessException(ErrorCode.BOOKING_SESSION_NOT_FOUND));
   }
 
-  /** 預約的教會：指定的，或教師所屬的 */
-  private Church church(String name, User teacher) {
+  /** 預約的教會：教師一律是自己所屬的教會（指定別的教會時拒絕：那間教會的牧者會因此看到這些學員）； 管理員可指定啟用中的教會，不指定時為自己所屬的（通常沒有）。 */
+  private Church church(String name, User creator) {
     if (name == null) {
-      return teacher.getChurch();
+      return creator.getChurch();
     }
-    return churches
-        .findByName(name.strip())
-        .orElseThrow(() -> AccountRules.invalid("church", "找不到此教會"));
+    Church church =
+        churches
+            .findByName(name.strip())
+            .filter(Church::isActive)
+            .orElseThrow(() -> AccountRules.invalid("church", "找不到此教會"));
+    if (creator.getRole() != Role.ADMIN
+        && (creator.getChurch() == null
+            || !Objects.equals(creator.getChurch().getId(), church.getId()))) {
+      throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+    return church;
   }
 
   private static OffsetDateTime future(String field, String raw, OffsetDateTime now) {

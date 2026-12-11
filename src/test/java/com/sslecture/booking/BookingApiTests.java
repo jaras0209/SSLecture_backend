@@ -346,6 +346,22 @@ class BookingApiTests {
   }
 
   @Test
+  void aTeacherBooksOnlyForTheirOwnChurchSoNoOtherPastorSeesTheirStudents() throws Exception {
+    // the last } closes the request: put church inside it
+    String json = bookingJson(taipeiInDays(3), "sm");
+    json = json.substring(0, json.length() - 1) + ", \"church\": \"" + B + "\"}";
+    call(post("/bookings/sessions"), as("t"), json).andExpect(status().isForbidden());
+    call(get("/bookings/sessions").param("includeAttendees", "true"), as("pb"), null)
+        .andExpect(jsonPath("$.data[*].attendees[*].studentUsername", not(hasItem(p + "sm"))));
+    // their own church named outright is fine
+    String own = bookingJson(taipeiInDays(3), "sm");
+    own = own.substring(0, own.length() - 1) + ", \"church\": \"" + A + "\"}";
+    call(post("/bookings/sessions"), as("t"), own)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.church").value(A));
+  }
+
+  @Test
   void cancellingAndDeleting() throws Exception {
     String id = book("sm");
     String t = as("t");
@@ -358,6 +374,12 @@ class BookingApiTests {
     // cancelled bookings aren't in "my lectures"
     call(get("/bookings/sessions").param("lecturerUsername", p + "lt"), as("lt"), null)
         .andExpect(jsonPath("$.data[*].id", not(hasItem(id))));
+    // nobody is added to a cancelled booking
+    call(
+            post("/bookings/sessions/" + id + "/attendees"),
+            t,
+            "{\"studentUsername\": \"" + p + "sm2\"}")
+        .andExpect(jsonPath("$.error.code").value("INVALID_STATUS_TRANSITION"));
     call(patch("/bookings/sessions/" + id + "/prep"), t, "{\"materials\": \"筆記本\"}")
         .andExpect(jsonPath("$.data.prep.materials").value("筆記本"))
         .andExpect(jsonPath("$.data.prep.scriptures[0]").value("約翰福音 1:1-18"));

@@ -146,6 +146,9 @@ class StatsAndRestrictionsApiTests {
   @Test
   void anAdminClosesPagesForAnAccountWhoThenSeesItInTheirOwnAccount() throws Exception {
     String toggle = "/admin/page-restrictions/" + p + "s/toggle";
+    // not their own pages: closing /admin would lock them out of this page
+    call(post("/admin/page-restrictions/admin/toggle"), admin, "{\"page\": \"/admin\"}")
+        .andExpect(status().isBadRequest());
     call(post(toggle), admin, "{\"page\": \"/shining\"}")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.restrictedPages").value(contains("/shining")));
