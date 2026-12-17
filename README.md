@@ -110,7 +110,8 @@ docker compose -f compose.prod.yaml start backend
 
 CI（`.github/workflows/ci.yml` 的 `image`）每次推送都會建置映像、以 `compose.prod.yaml` 啟動整套服務，執行
 `deploy/check-stack.sh`：健康檢查通過、沒有示範帳號、可以註冊、以代理送來的 IP 計算嘗試次數，
-並實際備份、刪掉資料、從備份還原，確認資料完整回來。
+並實際備份、刪改資料、從備份還原，確認**每一個資料表**都與備份時完全相同（逐表比對 `CHECKSUM TABLE`），
+中文與表情符號的姓名也沒有變成亂碼。
 
 ## 資料庫（MySQL 8.4、Liquibase）
 
