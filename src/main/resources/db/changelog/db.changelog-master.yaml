@@ -13,3 +13,4 @@ databaseChangeLog:
   - include: { file: changes/001-schema.sql, relativeToChangelogFile: true }
   - include: { file: changes/002-seed-reference-data.sql, relativeToChangelogFile: true }
   - include: { file: changes/003-seed-dev-users.sql, relativeToChangelogFile: true }
+  - include: { file: changes/004-shining-form.sql, relativeToChangelogFile: true }

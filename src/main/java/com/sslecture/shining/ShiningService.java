@@ -45,13 +45,50 @@ public class ShiningService {
           "faithPhase2", "faith_phase2",
           "advancedChallenges", "advanced_challenges");
 
+  /** 紙本「SS閃耀計畫」兩個階段的項目，順序與紙本相同（前端 src/utils/shiningForm.ts 是同一份清單） */
   static final Map<String, List<String>> ITEMS =
       Map.of(
-          "faithPhase1", List.of("worship", "prayer", "independent", "reply", "share"),
+          "faithPhase1",
+              List.of(
+                  "worship",
+                  "prayer",
+                  "independent",
+                  "reply",
+                  "share",
+                  "readMatthew",
+                  "readMark",
+                  "readLuke",
+                  "readJohn",
+                  "readActs",
+                  "readRomans",
+                  "personAbraham",
+                  "personJacob",
+                  "personJoseph",
+                  "personMoses",
+                  "personDavid",
+                  "personDaniel",
+                  "personEsther",
+                  "personJob",
+                  "personPeter",
+                  "personPaul",
+                  "eduWorship",
+                  "eduOffering",
+                  "eduPrayer",
+                  "eduAffection"),
           "faithPhase2",
-              List.of("courses30", "prayerLong", "morningWorship", "readBible", "churchService"),
-          "advancedChallenges",
-              List.of("wednesday", "shareFaith", "copySermon", "morningProverb", "custom"));
+              List.of(
+                  "courses30",
+                  "morningWorship",
+                  "churchService",
+                  "wednesday",
+                  "copySermon",
+                  "readOldTestament",
+                  "readNewTestament",
+                  "bringFriend",
+                  "eduDeacon",
+                  "eduRelationships",
+                  "eduWolmyeongdong"),
+          "advancedChallenges", List.of("bookVietnamWar", "bookPath", "bookSaved", "witness"));
 
   private final ShiningProjectRepository projects;
   private final ShiningLectureRepository lectures;
@@ -265,7 +302,8 @@ public class ShiningService {
     if (p != null) {
       for (ChecklistItem item : p.getChecklist()) {
         CATEGORIES.forEach((api, db) -> {
-          if (db.equals(item.getCategory())) {
+          // items of the older form stay in the database but are no longer listed
+          if (db.equals(item.getCategory()) && ITEMS.get(api).contains(item.getItemKey())) {
             checklists.get(api).put(item.getItemKey(), item.isChecked());
           }
         });

@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.sslecture.common.time.WallClockTime;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -122,7 +124,7 @@ class ShiningApiTests {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.name").value(""))
         .andExpect(jsonPath("$.data.faithPhase1.worship").value(false))
-        .andExpect(jsonPath("$.data.advancedChallenges.custom").value(false))
+        .andExpect(jsonPath("$.data.advancedChallenges.witness").value(false))
         .andExpect(jsonPath("$.data.characterLectures").isEmpty());
   }
 
@@ -160,6 +162,63 @@ class ShiningApiTests {
   }
 
   @Test
+  void itemsOfTheOlderFormMoveToTheirPlaceInTheNewOne() throws Exception {
+    String s1 = as("s1");
+    call(patch(shining("s1")), s1, "{\"faithPhase1\": {\"prayer\": true}}")
+        .andExpect(status().isOk());
+    // ticked before changeset 004
+    for (String[] old :
+        new String[][] {
+          {"faith_phase2", "readBible", "1"},
+          {"faith_phase2", "prayerLong", "1"},
+          {"advanced_challenges", "wednesday", "1"},
+          {"advanced_challenges", "copySermon", "0"},
+          {"advanced_challenges", "shareFaith", "1"}
+        }) {
+      jdbc.update(
+          "INSERT INTO shining_faith_checklists (shining_project_id, category, item_key,"
+              + " is_checked) SELECT p.id, ?, ?, ? FROM shining_projects p JOIN users u ON u.id ="
+              + " p.student_id WHERE u.username = ?",
+          old[0],
+          old[1],
+          Integer.valueOf(old[2]),
+          p + "s1");
+    }
+    runChangeset004();
+    call(get(shining("s1")), s1, null)
+        .andExpect(jsonPath("$.data.faithPhase1.prayer").value(true))
+        .andExpect(jsonPath("$.data.faithPhase2.wednesday").value(true))
+        .andExpect(jsonPath("$.data.faithPhase2.copySermon").value(false))
+        .andExpect(jsonPath("$.data.faithPhase2.readOldTestament").value(true))
+        .andExpect(jsonPath("$.data.faithPhase2.readNewTestament").value(true))
+        // no longer on the form
+        .andExpect(jsonPath("$.data.faithPhase2.prayerLong").doesNotExist())
+        .andExpect(jsonPath("$.data.faithPhase2.readBible").doesNotExist())
+        .andExpect(jsonPath("$.data.advancedChallenges.shareFaith").doesNotExist())
+        // a different item from the old "willing to share": not ticked for them
+        .andExpect(jsonPath("$.data.advancedChallenges.witness").value(false));
+    // and they can be changed as usual
+    call(patch(shining("s1")), s1, "{\"faithPhase2\": {\"wednesday\": false}}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.faithPhase2.wednesday").value(false));
+    call(patch(shining("s1")), s1, "{\"advancedChallenges\": {\"wednesday\": true}}")
+        .andExpect(status().isBadRequest());
+  }
+
+  /** The statements of the changeset itself, run once more on what the test put in */
+  private void runChangeset004() throws Exception {
+    String sql =
+        new ClassPathResource("db/changelog/changes/004-shining-form.sql")
+            .getContentAsString(StandardCharsets.UTF_8)
+            .replaceAll("(?m)^--.*$", "");
+    for (String statement : sql.split(";")) {
+      if (!statement.isBlank()) {
+        jdbc.update(statement);
+      }
+    }
+  }
+
+  @Test
   void refusesFutureDatesAndUnknownItemsWithoutChangingAnything() throws Exception {
     String s1 = as("s1");
     call(patch(shining("s1")), s1, "{\"name\": \"原本\"}").andExpect(status().isOk());
@@ -180,7 +239,7 @@ class ShiningApiTests {
 
   @Test
   void whoMayReadAndChangeIt() throws Exception {
-    call(patch(shining("s1")), as("t"), "{\"faithPhase2\": {\"readBible\": true}}")
+    call(patch(shining("s1")), as("t"), "{\"faithPhase2\": {\"readOldTestament\": true}}")
         .andExpect(status().isOk());
     call(patch(shining("s1")), as("pa"), "{\"faithPhase2\": {\"churchService\": true}}")
         .andExpect(status().isOk());
@@ -189,7 +248,7 @@ class ShiningApiTests {
     call(patch(shining("s1")), as("s2"), "{}").andExpect(status().isForbidden());
     call(patch(shining("s1")), as("tb"), "{}").andExpect(status().isForbidden());
     call(get(shining("s1")), as("par"), null)
-        .andExpect(jsonPath("$.data.faithPhase2.readBible").value(true));
+        .andExpect(jsonPath("$.data.faithPhase2.readOldTestament").value(true));
     call(get(shining("s1")), as("tf"), null).andExpect(status().isForbidden());
     // everyone a teacher may see, in one go
     call(get("/shining"), as("t"), null)

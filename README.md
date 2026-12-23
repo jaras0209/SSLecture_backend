@@ -124,6 +124,7 @@ changes/000-database-charset.sql   資料庫的字元集 utf8mb4、區分大小�
 changes/001-schema.sql             23 張表與索引（文件第 6 節），每張表一個 changeset
 changes/002-seed-reference-data.sql  教會、課程、專題主題範例（文件 7.1，所有環境）
 changes/003-seed-dev-users.sql     示範帳號（文件 7.3，只在 dev、test）
+changes/004-shining-form.sql       閃耀計畫改版：把舊勾選搬到新項目（只搬資料）
 ```
 
 001–003 與文件的 SQL 相同；那份 SQL 由前端的 CI 在 MySQL 8.4 實際建表，並測試每個 `CHECK`、唯一限制與外鍵
