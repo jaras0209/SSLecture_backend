@@ -334,7 +334,7 @@ class ProgressApiTests {
     }
 
     @Test
-    void theStudentAndTheirTeacherEditOnlyAdminsDelete() throws Exception {
+    void theStudentAndTheirTeacherEditAndTheStudentOrAnAdminDeletes() throws Exception {
       String id = add("s1", "bible-01", "張牧師", "2026-01-02T10:00");
       String one = sessions("s1", "bible-01") + "/" + id;
       call(patch(one), as("s1"), "{\"notes\": \"改過\"}")
@@ -360,8 +360,18 @@ class ProgressApiTests {
       call(patch(sessions("s1", "bible-02") + "/" + id), as("s1"), "{}")
           .andExpect(status().isNotFound());
 
-      call(delete(one), as("s1"), null).andExpect(status().isForbidden());
-      call(delete(one), admin, null).andExpect(status().isOk());
+      // another student, or the teacher who may edit it, can't delete it
+      call(delete(one), as("s2"), null).andExpect(status().isForbidden());
+      call(delete(one), as("t"), null).andExpect(status().isForbidden());
+      String other =
+          sessions("s1", "bible-01") + "/" + add("s1", "bible-01", "張", "2026-01-03T10:00");
+      call(delete(one), as("s1"), null).andExpect(status().isOk());
+      call(delete(one), as("s1"), null)
+          .andExpect(status().isNotFound())
+          .andExpect(jsonPath("$.error.code").value("SESSION_NOT_FOUND"));
+      call(get("/progress/" + p + "s1"), as("s1"), null)
+          .andExpect(jsonPath("$.data.completedCount").value(1));
+      call(delete(other), admin, null).andExpect(status().isOk());
       call(get("/progress/" + p + "s1"), as("s1"), null)
           .andExpect(jsonPath("$.data.completedCount").value(0));
     }

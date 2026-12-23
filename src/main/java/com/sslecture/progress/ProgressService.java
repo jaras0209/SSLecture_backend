@@ -211,13 +211,15 @@ public class ProgressService {
     return SessionView.of(sessions.saveAndFlush(session));
   }
 
-  /** 只有管理員刪除；刪除最後一筆後，這門課回到未完成 */
+  /** 學員刪除自己記錯的紀錄；其他人只有管理員能刪。刪除最後一筆後，這門課回到未完成 */
   @Transactional
   public void delete(UUID viewerId, String username, String courseId, String sessionId) {
-    if (viewer(viewerId).getRole() != Role.ADMIN) {
+    User viewer = viewer(viewerId);
+    User student = student(username);
+    if (!viewer.getId().equals(student.getId()) && viewer.getRole() != Role.ADMIN) {
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
-    sessions.delete(find(student(username), courseId, sessionId));
+    sessions.delete(find(student, courseId, sessionId));
   }
 
   // ── rules ─────────────────────────────────────────────────────────────────
