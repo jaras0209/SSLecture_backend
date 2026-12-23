@@ -10,13 +10,11 @@ public record FeedbackView(
 
   public static FeedbackView of(CourseFeedback f) {
     User a = f.getAuthor();
-    String name =
-        a.getRealName() != null && !a.getRealName().isBlank()
-            ? a.getRealName()
-            : a.getDisplayName() != null && !a.getDisplayName().isBlank()
-                ? a.getDisplayName()
-                : a.getUsername();
     return new FeedbackView(
-        f.getId().toString(), a.getUsername(), name, f.getMessage(), f.getCreatedAt().toInstant());
+        f.getId().toString(),
+        a.getUsername(),
+        a.nameToShow(),
+        f.getMessage(),
+        f.getCreatedAt().toInstant());
   }
 }

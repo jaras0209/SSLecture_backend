@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -275,6 +276,30 @@ class CareApiTests {
           .andExpect(jsonPath(mineStudents()).value(containsInAnyOrder(names("s.m", "s.f"))));
       call(get("/assignments"), as("s.f"), null)
           .andExpect(jsonPath(mineStudents()).value(containsInAnyOrder(names("s.f"))));
+    }
+
+    /** A student sees no account but their own (GET /users), so the names come with the pairing */
+    @Test
+    void theNamesOfTheCaretakersComeAlong() throws Exception {
+      String pastor = as("pa");
+      call(
+              put("/assignments/" + p + "s.m"),
+              pastor,
+              "{\"teacher\": \"" + p + "t.m\", \"pastor\": \"" + p + "pa\"}")
+          .andExpect(status().isOk());
+      jdbc.update("UPDATE users SET real_name = '陳牧師' WHERE username = ?", p + "pa");
+      jdbc.update(
+          "UPDATE users SET real_name = NULL, display_name = '小王' WHERE username = ?", p + "t.m");
+      for (String viewer : List.of("s.m", "t.m")) {
+        call(get("/assignments/" + p + "s.m"), as(viewer), null)
+            .andExpect(jsonPath("$.data.pastor").value(p + "pa"))
+            .andExpect(jsonPath("$.data.pastorName").value("陳牧師"))
+            .andExpect(jsonPath("$.data.teacherName").value("小王"));
+      }
+      jdbc.update(
+          "UPDATE users SET real_name = ' ', display_name = NULL WHERE username = ?", p + "t.m");
+      call(get("/assignments/" + p + "s.m"), as("s.m"), null)
+          .andExpect(jsonPath("$.data.teacherName").value(p + "t.m"));
     }
 
     private String mineStudents() {

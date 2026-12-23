@@ -133,7 +133,7 @@ public class CareService {
     return assignments
         .findByStudentId(student.getId())
         .map(CareService::view)
-        .orElse(new AssignmentView(student.getUsername(), null, null));
+        .orElse(AssignmentView.of(student, null, null));
   }
 
   /**
@@ -445,10 +445,7 @@ public class CareService {
   }
 
   private static AssignmentView view(StudentAssignment a) {
-    return new AssignmentView(
-        a.getStudent().getUsername(),
-        a.getTeacher() == null ? null : a.getTeacher().getUsername(),
-        a.getPastor() == null ? null : a.getPastor().getUsername());
+    return AssignmentView.of(a.getStudent(), a.getTeacher(), a.getPastor());
   }
 
   private static java.time.Instant instant(OffsetDateTime time) {

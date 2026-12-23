@@ -115,4 +115,12 @@ public class User {
   public void invalidateAllSessions() {
     tokenVersion++;
   }
+
+  /** 給別人看的名字：真實姓名，沒有時為暱稱，再沒有時為帳號（與前端 displayNameOf() 相同） */
+  public String nameToShow() {
+    if (realName != null && !realName.isBlank()) {
+      return realName;
+    }
+    return displayName != null && !displayName.isBlank() ? displayName : username;
+  }
 }
