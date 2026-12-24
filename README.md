@@ -11,7 +11,7 @@ SSLecture 前端（`../SSLecture`）的後端 API。規格以前端專案的文�
 | 項目 | 版本 / 套件 |
 |------|-------------|
 | Java | 25 |
-| Spring Boot | 4.2.0 |
+| Spring Boot | 4.2.1 |
 | Web / 驗證 | `spring-boot-starter-webmvc`、`spring-boot-starter-validation` |
 | 安全 | `spring-boot-starter-security`、`spring-boot-starter-security-oauth2-client`、JJWT 0.13 |
 | 資料 | `spring-boot-starter-data-jpa`、Liquibase、MySQL 8.4（`mysql-connector-j`；開發、測試、正式都用 MySQL） |
