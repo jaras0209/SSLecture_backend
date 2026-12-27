@@ -346,6 +346,33 @@ class BookingApiTests {
   }
 
   @Test
+  void aLectureAlreadyHeldCanStillBeConfirmedThenRecorded() throws Exception {
+    String id = book("sm");
+    String t = as("t");
+    String status = "/bookings/sessions/" + id + "/status";
+    startedAnHourAgo(id); // booked two days ago; its proposed time passed unconfirmed
+    String confirm = "{\"status\": \"confirmed\", \"confirmedAt\": \"%s\"}";
+    // not before it was booked
+    call(patch(status), t, confirm.formatted(taipeiInDays(-3)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+    call(patch(status), t, "{\"status\": \"confirmed\"}").andExpect(status().isBadRequest());
+
+    String held = taipeiInDays(-1);
+    call(patch(status), t, confirm.formatted(held))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.status").value("confirmed"))
+        .andExpect(jsonPath("$.data.confirmedAt").value(held));
+    call(
+            post("/bookings/sessions/" + id + "/complete"),
+            t,
+            "{\"attendees\": {\"%ssm\": {\"attendanceStatus\": \"attended\"}}}".formatted(p))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.status").value("completed"))
+        .andExpect(jsonPath("$.data.attendees[0].attendanceStatus").value("attended"));
+  }
+
+  @Test
   void aTeacherBooksOnlyForTheirOwnChurchSoNoOtherPastorSeesTheirStudents() throws Exception {
     // the last } closes the request: put church inside it
     String json = bookingJson(taipeiInDays(3), "sm");

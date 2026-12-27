@@ -263,7 +263,7 @@ public class BookingService {
     return SessionView.of(saved, list.stream().map(AttendeeView::of).toList(), 0);
   }
 
-  /** 確認時間（pending → confirmed，時間須晚於現在）或取消（尚未完成的場次） */
+  /** 確認時間（pending → confirmed；課已經上過也可以補確認，但不能早於建立預約的時間）或取消（尚未完成的場次） */
   @Transactional
   public SessionView updateStatus(UUID viewerId, String sessionId, StatusRequest r) {
     Viewer v = viewer(viewerId);
@@ -276,7 +276,12 @@ public class BookingService {
         if (!"pending".equals(s.getStatus())) {
           throw new BusinessException(ErrorCode.BOOKING_NOT_PENDING);
         }
-        s.setConfirmedAt(future("confirmedAt", r.confirmedAt(), now));
+        OffsetDateTime at = wallTime("confirmedAt", r.confirmedAt());
+        // 上過的課可以補確認，才能記錄出席；填的時間只到分鐘，建立時間也以分鐘比較
+        if (at.toInstant().isBefore(s.getCreatedAt().toInstant().truncatedTo(ChronoUnit.MINUTES))) {
+          throw AccountRules.invalid("confirmedAt", "不可早於建立預約的時間");
+        }
+        s.setConfirmedAt(WallClockTime.toUtc(at));
       }
       case "cancelled" -> {
         if (!"pending".equals(s.getStatus()) && !"confirmed".equals(s.getStatus())) {
@@ -592,23 +597,27 @@ public class BookingService {
   }
 
   private static OffsetDateTime future(String field, String raw, OffsetDateTime now) {
-    if (raw == null || raw.isBlank()) {
-      throw AccountRules.invalid(field, "必填");
-    }
-    String value = raw.strip();
-    OffsetDateTime at;
-    try {
-      if (!WALL_TIME.matcher(value).matches()) {
-        throw new IllegalArgumentException();
-      }
-      at = WallClockTime.parse(value.substring(0, 16));
-    } catch (RuntimeException ex) {
-      throw AccountRules.invalid(field, "格式須為 YYYY-MM-DDTHH:mm");
-    }
+    OffsetDateTime at = wallTime(field, raw);
     if (!at.isAfter(now)) {
       throw AccountRules.invalid(field, "須晚於現在");
     }
     return WallClockTime.toUtc(at);
+  }
+
+  /** 使用者選的時間（台灣時間 YYYY-MM-DDTHH:mm） */
+  private static OffsetDateTime wallTime(String field, String raw) {
+    if (raw == null || raw.isBlank()) {
+      throw AccountRules.invalid(field, "必填");
+    }
+    String value = raw.strip();
+    try {
+      if (!WALL_TIME.matcher(value).matches()) {
+        throw new IllegalArgumentException();
+      }
+      return WallClockTime.parse(value.substring(0, 16));
+    } catch (RuntimeException ex) {
+      throw AccountRules.invalid(field, "格式須為 YYYY-MM-DDTHH:mm");
+    }
   }
 
   private static String required(String field, String raw, int max) {
