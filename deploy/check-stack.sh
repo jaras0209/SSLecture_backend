@@ -3,9 +3,10 @@
 # 以 compose.prod.yaml 啟動整套服務並檢查（CI 的 image 工作；本機也可執行）：
 #   1. 後端健康、沒有示範帳號、可以註冊、以非 root 帳號執行
 #   2. 放在代理後面時以 X-Forwarded-For 記錄使用者的 IP（嘗試次數限制依它計算）
-#   3. 每日備份服務：啟動時就備份一次；之後刪改資料再從備份還原，每個資料表都與備份時相同，
+#   3. 較大的回應以 gzip 壓縮（名冊一次帶回所有心得）
+#   4. 每日備份服務：啟動時就備份一次；之後刪改資料再從備份還原，每個資料表都與備份時相同，
 #      中文與表情符號沒有變成亂碼
-#   4. 每個服務的日誌有大小上限（不會塞滿硬碟）
+#   5. 每個服務的日誌有大小上限（不會塞滿硬碟）
 #
 # 需要先有 .env（見 .env.example）與 sslecture-backend 映像。結束時不關閉服務：
 #   docker compose -f compose.prod.yaml down -v
@@ -53,12 +54,20 @@ ip=$(sql "SELECT ip FROM auth_attempts WHERE subject = 'stack.student' ORDER BY 
 [ "$ip" = 203.0.113.7 ] || { echo "記錄的 IP 是 '$ip'，不是代理送來的 203.0.113.7" >&2; exit 1; }
 echo 'ok'
 
-echo '── 3. 備份與還原'
-wait_healthy backup
-# Text a careless dump would garble (a character-set mismatch): Chinese and a 4-byte emoji
+echo '── 3. 較大的回應有壓縮'
 token=$(curl -fsS -X POST -H 'Content-Type: application/json' \
   -d '{"identifier":"stack.student","password":"Abcdef1!"}' "$api/auth/login" |
   sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')
+encoding=$(curl -fsS -o /dev/null -w '%header{content-encoding} %{size_download}' \
+  -H 'Accept-Encoding: gzip' -H "Authorization: Bearer $token" "$api/courses")
+plain=$(curl -fsS -o /dev/null -w '%{size_download}' -H "Authorization: Bearer $token" "$api/courses")
+echo "GET /courses：$plain 位元組，壓縮後 ${encoding#* }"
+[ "${encoding%% *}" = gzip ] || { echo "回應沒有壓縮（'$encoding'）" >&2; exit 1; }
+echo 'ok'
+
+echo '── 4. 備份與還原'
+wait_healthy backup
+# Text a careless dump would garble (a character-set mismatch): Chinese and a 4-byte emoji
 curl -fsS -X PATCH -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
   -d '{"realName":"王小明 🙏"}' "$api/auth/me" | grep -q '"success":true'
 # Every table's checksum, to compare after the restore (not just the one account below)
@@ -100,7 +109,7 @@ curl -fsS -H "Authorization: Bearer $token" "$api/auth/me" | grep -q '"realName"
   { echo '還原後的姓名不對（亂碼？）' >&2; exit 1; }
 echo 'ok'
 
-echo '── 4. 日誌的大小上限'
+echo '── 5. 日誌的大小上限'
 for svc in mysql backend backup; do
   config=$(docker inspect -f '{{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}' "$(compose ps -q "$svc")")
   [ "$config" = 'json-file 10m 5' ] || { echo "$svc 的日誌設定是 '$config'" >&2; exit 1; }

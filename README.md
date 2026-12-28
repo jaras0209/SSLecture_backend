@@ -62,6 +62,7 @@ docker build -t sslecture-backend .
   建立，或以前端的備份匯入工具搬移示範站的資料（文件第 9 節）
 - HTTPS 由前面的反向代理（Nginx、Caddy 或雲端的負載平衡）處理。嘗試次數限制依來源 IP 計算，
   所以後端以代理送來的 `X-Forwarded-For` 取得使用者的 IP（`FORWARD_HEADERS_STRATEGY`，見 `.env.example`）
+- 超過 2 KB 的回應由後端以 gzip 壓縮（`server.compression`），反向代理不必另外設定
 - 前端以 `VITE_API_BASE_URL` 指向後端的網址、`VITE_DEMO_MODE=false` 重新建置；`CORS_ALLOWED_ORIGINS` 設為前端的網址
 
 **一台主機上連同 MySQL 一起執行**（`compose.prod.yaml`）：

@@ -48,6 +48,11 @@ spring:
 
 server:
   port: 8080
+  # 名冊一次帶回所有學員的心得（約 1 MB 以上），開著的頁面每 5 分鐘更新一次：壓縮後約剩一半，手機網路上差很多。
+  # 預設只壓縮超過 2 KB 的文字類回應（含 JSON）。登入以 Authorization 標頭而不是 Cookie 帶入，
+  # 其他網站無法替使用者發出請求再從壓縮後的大小猜內容（BREACH）
+  compression:
+    enabled: true
   servlet:
     encoding:
       charset: UTF-8
