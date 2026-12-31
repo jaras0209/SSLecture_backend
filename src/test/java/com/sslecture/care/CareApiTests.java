@@ -1,5 +1,6 @@
 package com.sslecture.care;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
@@ -12,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
@@ -172,6 +175,35 @@ class CareApiTests {
                   .value(
                       containsInAnyOrder(
                           names("t.m", "t.f", "t.none", "s.m", "s.f", "s.none", "pa", "par"))));
+    }
+
+    @Test
+    void someoneStillSignedInCountsAsActiveLongAfterSigningIn() throws Exception {
+      as("t.m");
+      String id = " = (SELECT id FROM users WHERE username = ?)";
+      jdbc.update(
+          "UPDATE users SET last_login_at = NOW(3) - INTERVAL 25 DAY WHERE username = ?",
+          p + "t.m");
+      jdbc.update(
+          "UPDATE refresh_tokens SET last_used_at = NOW(3) - INTERVAL 3 DAY WHERE user_id" + id,
+          p + "t.m");
+      String body = usersOf(as("pa")).andReturn().getResponse().getContentAsString();
+      assertThat(daysSince(body, "t.m", "lastLoginAt")).isBetween(24L, 25L);
+      assertThat(daysSince(body, "t.m", "lastActiveAt")).isBetween(2L, 3L);
+
+      // the ended session's record is gone: what is left is the last sign-in
+      jdbc.update("DELETE FROM refresh_tokens WHERE user_id" + id, p + "t.m");
+      body = usersOf(as("pa")).andReturn().getResponse().getContentAsString();
+      assertThat(daysSince(body, "t.m", "lastActiveAt")).isBetween(24L, 25L);
+      // never signed in
+      List<Object> never =
+          JsonPath.read(body, "$.data[?(@.username == '" + p + "t.f')].lastActiveAt");
+      assertThat(never).containsOnlyNulls();
+    }
+
+    private long daysSince(String body, String name, String field) {
+      List<String> at = JsonPath.read(body, "$.data[?(@.username == '" + p + name + "')]." + field);
+      return Duration.between(Instant.parse(at.getFirst()), Instant.now()).toDays();
     }
 
     @Test

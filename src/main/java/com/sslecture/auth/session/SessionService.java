@@ -12,7 +12,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -85,13 +88,29 @@ public class SessionService {
     repository.revoke(sessionId);
   }
 
-  /** 使用者自己改密碼：撤銷其他裝置的登入，保留目前這個。 */
-  @Transactional
+  /**
+   * 這些帳號最後一次使用的時間（換發 Access Token 時更新，使用中約每小時一次）。勾選「記住我」的人可以很久不必重新登入，只看上次登入時間會誤以為沒有在使用。
+   * 登入過期後紀錄會刪除，這時沒有值。
+   */
+  @Transactional(readOnly = true)
+  public Map<UUID, OffsetDateTime> lastUsed(Collection<UUID> userIds) {
+    Map<UUID, OffsetDateTime> times = new HashMap<>();
+    if (!userIds.isEmpty()) {
+      for (Object[] row : repository.findLastUsed(userIds)) {
+        times.put((UUID) row[0], (OffsetDateTime) row[1]);
+      }
+    }
+    return times;
+  }
+
   /** 結束這個帳號所有的登入（停用帳號、改角色、管理員重設密碼）。 */
+  @Transactional
   public void revokeAll(UUID userId) {
     repository.revokeAll(userId);
   }
 
+  /** 使用者自己改密碼：撤銷其他裝置的登入，保留目前這個。 */
+  @Transactional
   public void revokeOthers(UUID userId, UUID keepSessionId) {
     repository.revokeOthers(userId, keepSessionId);
   }

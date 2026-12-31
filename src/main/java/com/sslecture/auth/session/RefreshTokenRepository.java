@@ -1,6 +1,8 @@
 package com.sslecture.auth.session;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -25,6 +27,14 @@ interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
       where t.id = :id and t.revoked = false
       """)
   int touch(UUID id, OffsetDateTime now, OffsetDateTime expiresAt);
+
+  /** 這些帳號最後一次使用的時間：{@code [帳號 id, 時間]}，沒有工作階段的帳號不列出 */
+  @Query(
+      """
+      select t.user.id, max(t.lastUsedAt) from RefreshToken t
+      where t.user.id in :userIds and t.lastUsedAt is not null group by t.user.id
+      """)
+  List<Object[]> findLastUsed(Collection<UUID> userIds);
 
   /** 登出：撤銷一個工作階段 */
   @Modifying
