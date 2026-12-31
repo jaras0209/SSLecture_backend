@@ -130,6 +130,18 @@ class AuthApiTests {
     }
 
     @Test
+    void tellsWhenTheAccountWasLastUsedBefore() throws Exception {
+      String username = registerStudent();
+      login(username, STRONG_PASSWORD)
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.user.previousLoginAt").doesNotExist());
+      jdbc.update(
+          "UPDATE users SET last_login_at = '2026-01-02 03:04:05' WHERE username = ?", username);
+      login(username, STRONG_PASSWORD)
+          .andExpect(jsonPath("$.data.user.previousLoginAt").value("2026-01-02T03:04:05Z"));
+    }
+
+    @Test
     void identifierIgnoresCaseAndSurroundingSpaces() throws Exception {
       login("  TEACHER ", "123456").andExpect(status().isOk());
     }

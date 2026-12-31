@@ -107,13 +107,14 @@ public class AuthService {
     }
 
     limiter.recordSuccess(AuthAction.LOGIN, identifier, ip);
+    OffsetDateTime previousLogin = user.getLastLoginAt();
     user.setLastLoginAt(now());
     SessionService.Started started = sessions.start(user, request.remember());
     return new TokenResponse(
         jwt.issue(user.getId(), started.session().getId(), user.getTokenVersion()),
         started.refreshToken(),
         jwt.expiresInSeconds(),
-        toLoginUser(user));
+        toLoginUser(user, previousLogin));
   }
 
   /**
@@ -344,7 +345,7 @@ public class AuthService {
     return children;
   }
 
-  private LoginUser toLoginUser(User user) {
+  private LoginUser toLoginUser(User user, OffsetDateTime previousLogin) {
     return new LoginUser(
         user.getId(),
         user.getUsername(),
@@ -352,7 +353,8 @@ public class AuthService {
         churchName(user),
         user.getEmail(),
         user.getAvatarUrl(),
-        user.isMustChangePassword());
+        user.isMustChangePassword(),
+        previousLogin == null ? null : previousLogin.toInstant());
   }
 
   static String churchName(User user) {

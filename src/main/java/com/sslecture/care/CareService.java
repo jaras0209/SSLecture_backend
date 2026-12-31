@@ -1,6 +1,7 @@
 package com.sslecture.care;
 
 import com.sslecture.auth.session.SessionService;
+import com.sslecture.booking.BookingAttendeeRepository;
 import com.sslecture.care.dto.AssignmentRequest;
 import com.sslecture.care.dto.AssignmentView;
 import com.sslecture.care.dto.ChildrenView;
@@ -39,6 +40,7 @@ public class CareService {
   private final Visibility visibility;
   private final ChurchRepository churches;
   private final SessionService sessions;
+  private final BookingAttendeeRepository attendees;
   private final java.time.Clock clock;
   private final com.sslecture.audit.AuditLog audit;
 
@@ -49,6 +51,7 @@ public class CareService {
       Visibility visibility,
       ChurchRepository churches,
       SessionService sessions,
+      BookingAttendeeRepository attendees,
       java.time.Clock clock,
       com.sslecture.audit.AuditLog audit) {
     this.users = users;
@@ -57,6 +60,7 @@ public class CareService {
     this.visibility = visibility;
     this.churches = churches;
     this.sessions = sessions;
+    this.attendees = attendees;
     this.clock = clock;
     this.audit = audit;
   }
@@ -87,11 +91,18 @@ public class CareService {
     }
     Map<UUID, OffsetDateTime> lastUsed =
         sessions.lastUsed(accounts.stream().map(User::getId).toList());
+    Map<UUID, OffsetDateTime> attended = new HashMap<>();
+    for (Object[] row :
+        attendees.findLastAttended(
+            accounts.stream().filter(u -> u.getRole() == Role.STUDENT).map(User::getId).toList())) {
+      attended.put((UUID) row[0], (OffsetDateTime) row[1]);
+    }
     return accounts.stream()
         .map(u ->
             toMember(
                 u,
                 u.getRole() == Role.PARENT ? children.getOrDefault(u.getId(), List.of()) : null,
+                attended.get(u.getId()),
                 lastUsed.get(u.getId())))
         .toList();
   }
@@ -438,7 +449,8 @@ public class CareService {
     return user;
   }
 
-  private Member toMember(User u, List<String> childUsernames, OffsetDateTime lastUsed) {
+  private Member toMember(
+      User u, List<String> childUsernames, OffsetDateTime attended, OffsetDateTime lastUsed) {
     OffsetDateTime login = u.getLastLoginAt();
     boolean usedSince = lastUsed != null && (login == null || lastUsed.isAfter(login));
     return new Member(
@@ -451,6 +463,8 @@ public class CareService {
         u.getAvatarUrl(),
         u.getLoginMethod(),
         childUsernames,
+        instant(u.getCreatedAt()),
+        instant(attended),
         instant(login),
         instant(usedSince ? lastUsed : login));
   }

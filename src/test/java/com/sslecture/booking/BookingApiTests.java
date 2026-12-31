@@ -338,9 +338,15 @@ class BookingApiTests {
         .andExpect(jsonPath("$.data.teacherSessionNotes").value("大家都很投入"))
         .andExpect(jsonPath("$.data.attendees[0].attendanceStatus").value("attended"))
         .andExpect(jsonPath("$.data.attendees[0].teacherFeedback").value("專心"));
+    // whoever looks after the student sees when they last came, not only the teacher who booked it
+    String members = "$.data[?(@.username == '" + p + "sm')]";
+    call(get("/users"), as("pa"), null)
+        .andExpect(jsonPath(members + ".createdAt").isNotEmpty())
+        .andExpect(jsonPath(members + ".lastAttendedAt").isNotEmpty());
     // attendance can still be corrected afterwards
     call(patch(attendee), as("lt"), "{\"attendanceStatus\": \"absent\"}")
         .andExpect(status().isOk());
+    call(get("/users"), as("pa"), null).andExpect(jsonPath(members + ".lastAttendedAt").isEmpty());
     call(patch(status), t, "{\"status\": \"cancelled\"}")
         .andExpect(jsonPath("$.error.code").value("INVALID_STATUS_TRANSITION"));
   }
