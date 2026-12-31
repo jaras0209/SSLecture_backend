@@ -195,10 +195,10 @@ class CareApiTests {
       jdbc.update("DELETE FROM refresh_tokens WHERE user_id" + id, p + "t.m");
       body = usersOf(as("pa")).andReturn().getResponse().getContentAsString();
       assertThat(daysSince(body, "t.m", "lastActiveAt")).isBetween(24L, 25L);
-      // never signed in
+      // never signed in: left out
       List<Object> never =
           JsonPath.read(body, "$.data[?(@.username == '" + p + "t.f')].lastActiveAt");
-      assertThat(never).containsOnlyNulls();
+      assertThat(never).isEmpty();
     }
 
     private long daysSince(String body, String name, String field) {
